@@ -1059,6 +1059,7 @@ test('workflows: settings and Appearance share preferences while the same draft 
         .locator('.admin-header')
         .getByRole('link', { name: 'Back to mail', exact: true })
         .click();
+    await expect(page).toHaveURL(/\/mail\/\d+/);
     await page
         .getByRole('button', { name: 'Restore compose', exact: true })
         .click();
@@ -1711,7 +1712,10 @@ test('help: setup and deployment guides work signed out and reflow on small scre
                 () => document.documentElement.scrollWidth <= innerWidth,
             ),
         ).toBe(true);
-        await page.locator('.guide-mobile-contents summary').click();
+        await page.locator('.guide-mobile-contents > summary').click();
+        await page
+            .locator('.guide-mobile-contents .guide-reference-links > summary')
+            .click();
         await page
             .getByRole('navigation', { name: 'Guide sections' })
             .getByRole('link', { name: 'Personalize your mail', exact: true })

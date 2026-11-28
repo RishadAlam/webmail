@@ -472,7 +472,7 @@ test('acceptance: 200 percent text keeps mobile navigation and selection control
         .getByRole('button', { name: 'Open navigation', exact: true })
         .click();
     const navigation = page.getByRole('dialog', {
-        name: 'WebMail',
+        name: 'WebMail by Hookstack',
         exact: true,
     });
     await expect(
