@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
  */
 class RecipientDirectorySync extends Model
 {
+    public $incrementing = false;
+
     protected $guarded = [];
 
     protected function casts(): array

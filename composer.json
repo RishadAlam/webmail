@@ -54,6 +54,10 @@
             "Composer\\Config::disableProcessTimeout",
             "@php artisan dev"
         ],
+        "build-zip": [
+            "Composer\\Config::disableProcessTimeout",
+            "bash deploy/build-zip.sh"
+        ],
         "lint": [
             "pint --parallel"
         ],

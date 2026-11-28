@@ -126,10 +126,13 @@ class MailSearch
     private function metadata(Builder $query, array $columns, string $value): void
     {
         $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($value)).'%';
-        $query->where(function ($inner) use ($columns, $pattern) {
+        $mysql = in_array($query->getModel()->getConnection()->getDriverName(), ['mysql', 'mariadb'], true);
+        $quote = $mysql ? '`' : '"';
+        $text = $mysql ? 'CHAR' : 'TEXT';
+        $query->where(function ($inner) use ($columns, $pattern, $quote, $text) {
             foreach ($columns as $column) {
                 // Column names are an internal allowlist; all search text remains a bound value.
-                $inner->orWhereRaw('LOWER(CAST("'.$column.'" AS TEXT)) LIKE ? ESCAPE \'!\'', [$pattern]);
+                $inner->orWhereRaw('LOWER(CAST('.$quote.$column.$quote.' AS '.$text.')) LIKE ? ESCAPE \'!\'', [$pattern]);
             }
         });
     }

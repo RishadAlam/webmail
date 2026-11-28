@@ -4,9 +4,12 @@ namespace App\Services;
 
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\ConfigurationUrlParser;
+use Pdo\Mysql;
 
 class ProductionConfiguration
 {
+    private const DURABLE_DRIVERS = ['mysql', 'mariadb', 'pgsql'];
+
     /** @return list<string> */
     public function errors(): array
     {
@@ -14,15 +17,15 @@ class ProductionConfiguration
         if (config('app.debug') !== false) {
             $errors[] = 'APP_DEBUG must be false.';
         }
-        if (! $this->isPostgres((string) config('database.default'))) {
-            $errors[] = 'DB_CONNECTION and its URL must use durable PostgreSQL (pgsql).';
+        if (! $this->isDurable((string) config('database.default'))) {
+            $errors[] = 'DB_CONNECTION and its URL must use durable MySQL/MariaDB (mysql, mariadb) or PostgreSQL (pgsql).';
         }
-        if (! $this->verifiedDatabaseTls((string) config('database.default'))) {
-            $errors[] = 'PostgreSQL must use sslmode=verify-full, including any DB_URL override.';
+        if (! $this->protectedTransport((string) config('database.default'))) {
+            $errors[] = 'The database must be on this server (localhost, 127.0.0.1, ::1 or a socket) or use verified TLS: MYSQL_ATTR_SSL_CA for MySQL, sslmode=verify-full for PostgreSQL, including any DB_URL override.';
         }
         $sessionConnection = (string) (config('session.connection') ?: config('database.default'));
-        if (config('session.driver') !== 'database' || ! $this->isPostgres($sessionConnection) || ! $this->verifiedDatabaseTls($sessionConnection)) {
-            $errors[] = 'Sessions must use the database driver with a PostgreSQL connection and sslmode=verify-full.';
+        if (config('session.driver') !== 'database' || ! $this->isDurable($sessionConnection) || ! $this->protectedTransport($sessionConnection)) {
+            $errors[] = 'Sessions must use the database driver with a durable, protected database connection.';
         }
         if (config('session.encrypt') !== true || config('session.secure') !== true || config('session.http_only') !== true) {
             $errors[] = 'SESSION_ENCRYPT, SESSION_SECURE_COOKIE and SESSION_HTTP_ONLY must be true.';
@@ -60,18 +63,45 @@ class ProductionConfiguration
         }
     }
 
-    private function isPostgres(string $connection): bool
+    private function isDurable(string $connection): bool
     {
-        if (config("database.connections.$connection.driver") !== 'pgsql') {
-            return false;
-        }
+        $driver = config("database.connections.$connection.driver");
 
-        return ($this->resolvedConnection($connection)['driver'] ?? null) === 'pgsql';
+        return in_array($driver, self::DURABLE_DRIVERS, true)
+            && ($this->resolvedConnection($connection)['driver'] ?? null) === $driver;
     }
 
-    private function verifiedDatabaseTls(string $connection): bool
+    private function protectedTransport(string $connection): bool
     {
-        return ($this->resolvedConnection($connection)['sslmode'] ?? null) === 'verify-full';
+        $resolved = $this->resolvedConnection($connection);
+
+        return match ($resolved['driver'] ?? null) {
+            'pgsql' => ($resolved['sslmode'] ?? null) === 'verify-full',
+            'mysql', 'mariadb' => $this->localMysql($resolved) || $this->verifiedMysqlTls($resolved),
+            default => false,
+        };
+    }
+
+    /** @param  array<string, mixed>  $connection */
+    private function localMysql(array $connection): bool
+    {
+        if (is_string($connection['unix_socket'] ?? null) && $connection['unix_socket'] !== '') {
+            return true;
+        }
+
+        return in_array($connection['host'] ?? null, ['localhost', '127.0.0.1', '::1'], true);
+    }
+
+    /** @param  array<string, mixed>  $connection */
+    private function verifiedMysqlTls(array $connection): bool
+    {
+        if (! class_exists(Mysql::class)) {
+            return false;
+        }
+        $options = is_array($connection['options'] ?? null) ? $connection['options'] : [];
+
+        return is_string($options[Mysql::ATTR_SSL_CA] ?? null) && $options[Mysql::ATTR_SSL_CA] !== ''
+            && ($options[Mysql::ATTR_SSL_VERIFY_SERVER_CERT] ?? null) === true;
     }
 
     /** @return array<string, mixed> */

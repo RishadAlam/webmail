@@ -15,9 +15,7 @@ test.beforeAll(async ({ browser }) => {
     await page
         .getByLabel('Email address', { exact: true })
         .fill('mira@webmail.test');
-    await page
-        .getByLabel('Password', { exact: true })
-        .fill('password');
+    await page.getByLabel('Password', { exact: true }).fill('password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
@@ -453,9 +451,7 @@ test('mobile owner can create and suspend a local account, usage is honest', asy
     await page
         .getByLabel('Email address', { exact: true })
         .fill('owner@webmail.test');
-    await page
-        .getByLabel('Password', { exact: true })
-        .fill('password');
+    await page.getByLabel('Password', { exact: true }).fill('password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(/two-factor-challenge/);
     // Fixed fictional seed secret, never a provider or production credential.
@@ -548,9 +544,7 @@ test('logout invalidates private history and account switching isolates mail', a
     await page
         .getByLabel('Email address', { exact: true })
         .fill('owner@webmail.test');
-    await page
-        .getByLabel('Password', { exact: true })
-        .fill('password');
+    await page.getByLabel('Password', { exact: true }).fill('password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('input[name="code"]').fill(await fixtureTotp());
     await page.getByRole('button', { name: 'Continue', exact: true }).click();

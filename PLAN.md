@@ -14,25 +14,25 @@ The default deployment is **a $0-service-bill pilot**, not an unlimited or avail
 
 Four boundaries are non-negotiable:
 
-1. **Laravel needs PHP hosting.** Do not pretend a conventional Laravel application runs natively on Workers Free. The proposed PHP host is Render Free using Docker. Cloudflare Containers is not a strict-free substitute: its documented pricing requires Workers Paid. [S3, S4]
+1. **Laravel needs PHP hosting.** Do not pretend a conventional Laravel application runs natively on Workers Free. The PHP host is the owner's existing cPanel account, deployed by release zip (see `docs/DEPLOYMENT.md`). It is owner-supplied hosting, outside the $0 service-bill budget unless the account is free. Render Free Docker was the earlier plan. Cloudflare Containers is not a strict-free substitute: its documented pricing requires Workers Paid. [S3, S4]
 2. **Bootstrap cannot happen entirely inside an application that does not yet exist.** The owner must initially create/authorize provider accounts and supply deployment secrets. Account verification, billing, provider suspension appeals, and an unavailable application’s recovery cannot always be controlled through application APIs.
-3. **Routine operations stay inside WebMail.** Users never need Cloudflare, Resend, Render, or Neon accounts. After initial authorization, an administrator manages users, addresses, routing, domain verification, sending, limits, and diagnostics inside WebMail wherever supported APIs exist.
+3. **Routine operations stay inside WebMail.** Users never need Cloudflare, Resend or cPanel accounts. After initial authorization, an administrator manages users, addresses, routing, domain verification, sending, limits, and diagnostics inside WebMail wherever supported APIs exist.
 4. **Strict-free mode excludes R2.** Do not activate R2, Workers Paid, paid compute, add-ons, or automatic overages. A future R2 adapter can be designed, but is not part of this deployment.
 
 Resend's acceptable-use policy requires opted-in recipients and prohibits unsolicited messages, including cold outreach. Before enabling external sending, the owner must confirm that the intended correspondence is permitted. This application must not be presented as an unrestricted SMTP service. [S14]
 
 ## 2. Chosen architecture
 
-| Responsibility                | Component                                                                      | Reason                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Browser UI and administration | Laravel React starter kit, Inertia, TypeScript, Tailwind, customized shadcn/ui | One coherent application rather than separate mismatched admin and mailbox products.    |
-| PHP application               | Render Free Docker web service                                                 | A documented PHP/Laravel deployment path with no mandatory paid worker process.         |
-| Main relational database      | Neon Free PostgreSQL                                                           | Native Laravel/Eloquent database support and durable storage outside the web container. |
-| Incoming SMTP handling        | Cloudflare Email Routing and a small TypeScript Email Worker                   | Accept messages independently of PHP availability.                                      |
-| Durable ingress buffer        | Cloudflare D1 Free                                                             | Preserve accepted raw messages and signed webhook events while the PHP host sleeps.     |
-| Outgoing delivery             | Resend Free REST API                                                           | Keep outbound transport separate from mailbox ownership and storage.                    |
-| Dispatch signal               | Worker scheduled handler plus D1 job hints                                     | Wake Laravel only when actual pending work exists.                                      |
-| Static assets                 | Compiled into the app; ordinary Cloudflare caching for versioned public assets | Avoid an extra frontend hosting dependency initially.                                   |
+| Responsibility                | Component                                                                      | Reason                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Browser UI and administration | Laravel React starter kit, Inertia, TypeScript, Tailwind, customized shadcn/ui | One coherent application rather than separate mismatched admin and mailbox products.  |
+| PHP application               | Owner's cPanel account; release zip over FTPS, cron-run deploy script          | Existing PHP hosting with a persistent filesystem; no shell, Node or Composer needed. |
+| Main relational database      | cPanel MySQL 8.0.13+ or MariaDB 10.6+ (PostgreSQL still supported)             | Native Laravel/Eloquent support on the same host; durable outside the release files.  |
+| Incoming SMTP handling        | Cloudflare Email Routing and a small TypeScript Email Worker                   | Accept messages independently of PHP availability.                                    |
+| Durable ingress buffer        | Cloudflare D1 Free                                                             | Preserve accepted raw messages and signed webhook events while the PHP host sleeps.   |
+| Outgoing delivery             | Resend Free REST API                                                           | Keep outbound transport separate from mailbox ownership and storage.                  |
+| Dispatch signal               | Worker scheduled handler plus D1 job hints                                     | Wake Laravel only when actual pending work exists.                                    |
+| Static assets                 | Compiled into the app; ordinary Cloudflare caching for versioned public assets | Avoid an extra frontend hosting dependency initially.                                 |
 
 The official Laravel React starter kit currently uses React 19, Inertia 3, Tailwind 4, and shadcn/ui. Match its compatible versions rather than mixing independently guessed versions. [S15]
 
@@ -48,9 +48,9 @@ The official Laravel React starter kit currently uses React 19, Inertia 3, Tailw
                                    |
                 authenticated pull / bounded reconciliation
                                    |
-Browser ---> Cloudflare HTTPS ---> Laravel on Render Free
+Browser ---> Cloudflare HTTPS ---> Laravel on cPanel
                                    |             |
-                             Neon Postgres    Resend API
+                             cPanel MySQL     Resend API
                         accounts + all mail       |
                                                recipient
                                                    |
@@ -63,19 +63,19 @@ Browser ---> Cloudflare HTTPS ---> Laravel on Render Free
 
 **Database division:** PostgreSQL is the source of truth for users, authorization, mailbox contents, configuration, drafts, and send jobs. D1 is only the edge recipient read-model, ingress/event spool, job hints, and compact operational counters. Do not use D1 as a pretend native PostgreSQL/SQLite connection for Eloquent.
 
-**No durable files on Render:** Original messages, attachments, exports-in-progress metadata, sessions, and jobs must survive container restart. Use PostgreSQL for durable application records; treat any local files as temporary. Render Free storage is ephemeral and its own free PostgreSQL offering is time-limited, so neither is the primary mailbox store. [S5, S6]
+**No durable files on the PHP host:** Original messages, attachments, exports-in-progress metadata, sessions, and jobs must survive container restart. Use PostgreSQL for durable application records; treat any local files as temporary. Render Free storage is ephemeral and its own free PostgreSQL offering is time-limited, so neither is the primary mailbox store. [S5, S6]
 
 ## 3. Free-tier envelope and conservative application defaults
 
 Published provider allowances are reference values, not promises that never change. Capture the verified plan, source, scope, and verification date in the installation record.
 
-| Resource                | Published allowance verified for this plan                                                              | Proposed application rule                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Render Free web service | 750 instance-hours/workspace/month; idle suspension applies                                             | One web service; no paid workers; no artificial keep-alive pings.        |
-| Neon Free               | 1 GB PostgreSQL storage/project; 100 CU-hours/project/month; 5 GB public network transfer/project/month | Start below the maximum, with limited background activity.               |
-| Workers Free            | 100,000 requests/day; 10 ms CPU/invocation                                                              | Minimal email handler; no MIME parsing or HTML sanitization at the edge. |
-| D1 Free                 | 500 MB/database; 5 GB/account; 5 million rows read/day and 100,000 written/day                          | Small indexed spool, not a long-term attachment archive.                 |
-| Resend Free             | 100 recipient deliveries/day; 3,000/month                                                               | Shared organizational allowance, enforced before each send.              |
+| Resource       | Published allowance verified for this plan                                                              | Proposed application rule                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| cPanel hosting | The owner's plan limits (disk, processes, bandwidth); not a free tier                                   | One site; one deploy cron job; no queue worker or keep-alive pings.      |
+| Neon Free      | 1 GB PostgreSQL storage/project; 100 CU-hours/project/month; 5 GB public network transfer/project/month | Start below the maximum, with limited background activity.               |
+| Workers Free   | 100,000 requests/day; 10 ms CPU/invocation                                                              | Minimal email handler; no MIME parsing or HTML sanitization at the edge. |
+| D1 Free        | 500 MB/database; 5 GB/account; 5 million rows read/day and 100,000 written/day                          | Small indexed spool, not a long-term attachment archive.                 |
+| Resend Free    | 100 recipient deliveries/day; 3,000/month                                                               | Shared organizational allowance, enforced before each send.              |
 
 Provider sources: [S5, S7, S8, S9, S10, S11].
 
@@ -89,7 +89,7 @@ Provider sources: [S5, S7, S8, S9, S10, S11].
 - PostgreSQL write-admission warning at 600 MiB measured database size and a conservative stop at 750 MiB, or a lower account-specific verified threshold. Logical bytes and actual database footprint are different measurements.
 - Preserve capacity for security events, receipts, deletes, account recovery, and administrative actions. Admission limits must not consume the last writable space.
 
-On Render, retain the no-payment-method configuration when available. Its documentation describes suspension rather than supplementary charges in that configuration. Stop onboarding if the actual signup/account state cannot meet the strict-free requirement; do not quietly add a card or select a paid alternative. [S5]
+Earlier Render plan: retain the no-payment-method configuration when available. Its documentation describes suspension rather than supplementary charges in that configuration. Stop onboarding if the actual signup/account state cannot meet the strict-free requirement; do not quietly add a card or select a paid alternative. [S5]
 
 A service can become unavailable at a free quota without generating a bill. The application's UI must make this distinction clear. Free hosting is not the recommended long-term destination for mission-critical mail.
 
@@ -97,7 +97,7 @@ A service can become unavailable at a free quota without generating a bill. The 
 
 ### Unavoidable owner-only bootstrap
 
-The owner creates or authorizes Cloudflare, Resend, Render, and Neon accounts. A deployment process supplies `APP_KEY`, database connectivity, the HTTPS application URL and the receiving domain. These minimal settings must exist before the application can securely save provider configuration.
+The owner creates or authorizes Cloudflare and Resend accounts and supplies the cPanel account and its MySQL database. A deployment process supplies `APP_KEY`, database connectivity, the HTTPS application URL and the receiving domain. These minimal settings must exist before the application can securely save provider configuration.
 
 **Implemented November 1:** the initial owner is created by the single-use interactive `webmail:bootstrap-owner` command from an owner-controlled machine. It refuses noninteractive input, existing users and a consumed installation latch; it grants no MFA exemption. Render Free has no shell/one-off jobs, so this command and migrations use the reviewed image outside Render. This is an explicit bootstrap exception, not routine mailbox administration. No browser claim route or one-time browser installation secret is implemented. See `docs/DEPLOYMENT.md`. The browser installation/provisioning wizard below remains the target, not a completion claim.
 
@@ -213,16 +213,16 @@ Use `used / limit` for an available positive numerical limit; display the actual
 
 ### Data sources
 
-| Meter                            | Source and interpretation                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Resend daily/monthly emails      | Real `GET /usage` totals and limits, reconciled with a local send/reservation ledger.           |
-| Resend verified domains          | Usage API and domain API; mailbox count is a separate app metric.                               |
-| D1 storage/read/write activity   | Cloudflare D1 GraphQL analytics plus per-query metadata, with correct account/database scope.   |
-| Workers requests/CPU errors      | Cloudflare analytics where accessible, showing timestamps and aggregation/sampling limitations. |
-| Mailbox and ingress bytes        | Application reservations, payload totals, and measured database/spool size.                     |
-| PostgreSQL footprint             | Measured database size; label as database footprint, not an exact provider invoice meter.       |
-| Neon compute/egress              | Only a documented Free-accessible source; otherwise unavailable or clearly bounded estimates.   |
-| Render hours/bandwidth/build use | Documented accessible metrics only; otherwise unavailable or labeled local estimates.           |
+| Meter                          | Source and interpretation                                                                       |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Resend daily/monthly emails    | Real `GET /usage` totals and limits, reconciled with a local send/reservation ledger.           |
+| Resend verified domains        | Usage API and domain API; mailbox count is a separate app metric.                               |
+| D1 storage/read/write activity | Cloudflare D1 GraphQL analytics plus per-query metadata, with correct account/database scope.   |
+| Workers requests/CPU errors    | Cloudflare analytics where accessible, showing timestamps and aggregation/sampling limitations. |
+| Mailbox and ingress bytes      | Application reservations, payload totals, and measured database/spool size.                     |
+| PostgreSQL footprint           | Measured database size; label as database footprint, not an exact provider invoice meter.       |
+| Neon compute/egress            | Only a documented Free-accessible source; otherwise unavailable or clearly bounded estimates.   |
+| cPanel hosting resources       | Documented accessible metrics only; otherwise unavailable or labeled local estimates.           |
 
 Resend introduced its Usage API on October 1, 2026. Cloudflare documents D1 programmatic analytics. Neon's documented consumption-history v2 API is restricted to paid/agent/enterprise plans, so do not fabricate exact Neon Free consumption bars. [S19, S20, S21]
 

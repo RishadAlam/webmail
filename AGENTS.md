@@ -6,7 +6,7 @@ This is WebMail: a private Laravel webmail pilot with a strict-free deployment. 
 
 ## Architecture and budget
 
-Use Laravel + React/Inertia on Render Free, Neon Free PostgreSQL as the application source of truth, Cloudflare Email Routing + a minimal TypeScript Worker, D1 as an ingress/event spool, and Resend Free for outbound email.
+Use Laravel + React/Inertia on the owner's cPanel hosting (release zip over FTPS, cron-run `deploy/cpanel-deploy.sh`; see `docs/DEPLOYMENT.md`), the cPanel MySQL/MariaDB database as the application source of truth, Cloudflare Email Routing + a minimal TypeScript Worker, D1 as an ingress/event spool, and Resend Free for outbound email.
 
 Do not use paid tiers, R2 activation, paid workers, paid UI/editor features, paid AI APIs, or automatic overages in strict-free mode. Do not keep free services awake with artificial pings. Do not use extra accounts to evade quotas. Never persist required data only on an ephemeral filesystem.
 

@@ -56,7 +56,7 @@ flowchart LR
     Resend -->|Signed delivery events| Worker
 ```
 
-Laravel **13.39.0** is pinned in `composer.lock`; frontend and Worker dependencies are pinned in `package-lock.json`. PostgreSQL is the application source of truth. The intended hosting profile is Render Free with Neon Free PostgreSQL; neither a deployment nor live provider delivery is implied by this diagram. See [verified sources](SOURCES.md) for versions, endpoints and plan limitations.
+Laravel **13.39.0** is pinned in `composer.lock`; frontend and Worker dependencies are pinned in `package-lock.json`. The database (MySQL or MariaDB on cPanel; PostgreSQL remains supported) is the application source of truth. The intended hosting profile is the owner's cPanel account with its MySQL database; neither a deployment nor live provider delivery is implied by this diagram. See [verified sources](SOURCES.md) for versions, endpoints and plan limitations.
 
 ## Run locally with Docker and PostgreSQL
 
@@ -76,7 +76,7 @@ docker compose run --rm app npm run build
 docker compose up -d
 ```
 
-Open [WebMail locally](http://localhost:8082). Normal restarts only need `docker compose up -d`. Do not use `down -v` unless you intend to delete the local database. This is not a Render production image.
+Open [WebMail locally](http://localhost:8082). Normal restarts only need `docker compose up -d`. Do not use `down -v` unless you intend to delete the local database. This is not the production deployment.
 
 The fictional demo member is `mira@webmail.test`, password `password`. The fictional owner is `owner@webmail.test`, with the same password and the local-only authenticator seed `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`. The demo recovery code is `fictional-recovery-code`. These are public fixtures, never production credentials. The seed refuses to run outside local/testing mock mode. The owner cannot read Mira's mailbox.
 
@@ -162,11 +162,11 @@ The Worker is in `worker/`, with D1 schema, signature verification and local run
 
 The current control plane supports in-app encrypted connections, bounded read-only Cloudflare zone/DNS inspection, versioned recipient-directory synchronization and routine supported mailbox administration. Delivery now exposes redacted import incidents and a bounded, MFA-protected pending-import retry. The complete resumable domain/DNS/routing/Worker/webhook provisioning wizard, role/ownership transfer and broader provider-reconciliation UI remain unfinished. No DNS mutation is implemented or silently attempted.
 
-`Dockerfile` is the separate hardened PHP/Apache runtime; `render.yaml` declares a Free web service with automatic deploys off. See [deployment and recovery](docs/DEPLOYMENT.md), [recipient-directory protocol](docs/RECIPIENT_DIRECTORY.md) and [administration/retention](docs/ADMINISTRATION_AND_RETENTION.md). Local TLS/container and PostgreSQL restore drills have passed; they are not proof of Render/Neon deployment. Render expressly describes Free as unsuitable for production applications, so strict-free hosting remains a limited pilot without an availability guarantee.
+Publishing a GitHub release runs `.github/workflows/deploy.yml`: it builds `build/release.zip` with `deploy/build-zip.sh`, uploads it to the cPanel site directory over FTPS, and a per-minute cron job runs `deploy/cpanel-deploy.sh` to check the configuration, migrate and go live. `composer build-zip` builds the same zip for a manual upload. `Dockerfile` remains a hardened PHP/Apache image for local production checks and recovery drills. See [deployment and recovery](docs/DEPLOYMENT.md), [recipient-directory protocol](docs/RECIPIENT_DIRECTORY.md) and [administration/retention](docs/ADMINISTRATION_AND_RETENTION.md). Local TLS/container, simulated cPanel deploy and PostgreSQL restore drills have passed; they are not proof of a live cPanel/Neon deployment. The cPanel account is owner-supplied hosting outside the $0 service-bill budget unless it is free, and shared hosting remains a limited pilot without an availability guarantee.
 
 Provider account creation/authorization, initial hosting/database deployment, application master-key creation and the single-use interactive `webmail:bootstrap-owner` command are owner bootstrap exceptions. The current implementation has no browser installation-claim wizard. Billing, account verification/appeals, inaccessible Free metrics and offline disaster recovery remain provider/owner responsibilities. Before changing DNS or routing, generate an exact diff and obtain explicit approval. Do not activate R2, paid Workers, overages, extra quota-evasion accounts or keep-alives.
 
-Go-live still needs the unfinished provisioning/reconciliation work, actual free-account verification, real Cloudflare/Resend mail tests, Worker Free CPU measurement, Neon TLS and off-machine backup/restore, hosted cold-start observation and physical-device acceptance. See [PLAN.md](PLAN.md), [SOURCES.md](SOURCES.md) and [STATUS.md](STATUS.md). The [Gmail comparison](docs/GMAIL_COMPARISON.md) explains the UI choices and their evidence limits.
+Go-live still needs the unfinished provisioning/reconciliation work, actual free-account verification, real Cloudflare/Resend mail tests, Worker Free CPU measurement, off-machine database backup/restore, hosted cold-start observation and physical-device acceptance. See [PLAN.md](PLAN.md), [SOURCES.md](SOURCES.md) and [STATUS.md](STATUS.md). The [Gmail comparison](docs/GMAIL_COMPARISON.md) explains the UI choices and their evidence limits.
 
 Existing configuration keys, database names, protocol headers, source directories and fictional `webmail.test` identities retain their legacy names to preserve compatibility. They are internal identifiers, not the displayed product name.
 

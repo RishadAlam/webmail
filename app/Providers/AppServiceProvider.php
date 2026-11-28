@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Database\TextJsonMySqlConnection;
 use App\Models\User;
 use App\Providers\Mail\FakeIngressGateway;
 use App\Providers\Mail\IngressGateway;
@@ -11,6 +12,7 @@ use App\Providers\Mail\ResendProvider;
 use App\Providers\Mail\WorkerIngressGateway;
 use App\Services\ProductionConfiguration;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(OutboundMailProvider::class, fn () => config('webmail.provider') === 'mock' ? new MockOutboundProvider : new ResendProvider);
         $this->app->singleton(IngressGateway::class, fn () => config('webmail.provider') === 'mock' ? new FakeIngressGateway : new WorkerIngressGateway);
+        Connection::resolverFor('mysql', fn ($pdo, string $database, string $prefix, array $config) => new TextJsonMySqlConnection($pdo, $database, $prefix, $config));
     }
 
     /**

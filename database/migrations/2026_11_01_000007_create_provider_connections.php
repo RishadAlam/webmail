@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('provider_connections', function (Blueprint $table) {
             $table->unsignedInteger('id')->primary();
-            $table->text('settings')->nullable();
+            $table->longText('settings')->nullable();
             $table->json('checks')->nullable();
             $table->timestamps();
         });

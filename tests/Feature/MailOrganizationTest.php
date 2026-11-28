@@ -208,6 +208,9 @@ class MailOrganizationTest extends TestCase
 
     public function test_migration_preserves_legacy_labels_and_prevents_old_undo_from_reviving_deleted_catalog_entries(): void
     {
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('MySQL commits DDL implicitly, so this test cannot run inside the RefreshDatabase transaction.');
+        }
         $migration = require database_path('migrations/2026_11_01_000010_add_mail_organization.php');
         $migration->down();
         $message = $this->message(['labels' => ['Legacy', 'Review']]);

@@ -1,5 +1,6 @@
 /.phpunit.cache
 /bootstrap/ssr
+/build
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json
@@ -57,3 +58,5 @@ yarn-error.log
 /storage/test-auth.json
 /storage/review-auth.json
 /storage/e2e-totp-step
+/database/*.sqlite*
+/storage/e2e.sqlite*

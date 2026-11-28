@@ -46,9 +46,9 @@ return new class extends Migration
             $t->json('to');
             $t->json('cc');
             $t->text('subject')->nullable();
-            $t->text('body_text');
-            $t->text('body_html')->nullable();
-            $t->text('raw_mime');
+            $t->longText('body_text');
+            $t->longText('body_html')->nullable();
+            $t->longText('raw_mime');
             $t->string('folder')->default('inbox');
             $t->boolean('is_read')->default(false);
             $t->boolean('starred')->default(false);
@@ -71,7 +71,7 @@ return new class extends Migration
             $t->json('cc');
             $t->json('bcc');
             $t->text('subject')->nullable();
-            $t->text('body');
+            $t->longText('body');
             $t->unsignedInteger('version')->default(1);
             $t->string('thread_id')->nullable();
             $t->string('in_reply_to')->nullable();
@@ -84,7 +84,7 @@ return new class extends Migration
             $t->uuid('draft_id')->unique();
             $t->foreignId('user_id')->constrained();
             $t->foreignId('mailbox_id')->constrained();
-            $t->text('payload');
+            $t->longText('payload');
             $t->unsignedInteger('recipients');
             $t->string('status')->default('queued');
             $t->string('provider_id')->nullable()->unique();

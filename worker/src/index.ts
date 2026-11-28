@@ -531,7 +531,7 @@ export default {
             const response = await fetch(env.APP_URL + path, {
                 method: 'POST',
                 body,
-                // Render Free can take about a minute to wake. This bounded wait is
+                // A slow or busy PHP host can take about a minute to answer. This bounded wait is
                 // below the Cron wall-time limit and happens only for durable work.
                 signal: AbortSignal.timeout(
                     boundedSeconds(env.SYNC_TIMEOUT_SECONDS, 120, 60, 180) *

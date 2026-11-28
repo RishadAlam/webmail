@@ -73,12 +73,15 @@ class UsageService
                 'resets_at' => $data[$window]['resets_at'] ?? null, 'last_error' => $snapshot?->last_error];
         }
         $physical = app(StorageBudget::class)->measuredBytes();
-        $meters[] = ['provider' => 'PostgreSQL', 'resource' => 'Database footprint', 'scope' => 'Current database; not the whole Neon project',
+        $postgres = DB::connection()->getDriverName() === 'pgsql';
+        $meters[] = ['provider' => $postgres ? 'PostgreSQL' : 'MySQL', 'resource' => 'Database footprint',
+            'scope' => $postgres ? 'Current database; not the whole Neon project' : 'Current database, from InnoDB table statistics; not the whole cPanel disk quota',
             'used' => $physical, 'limit' => config('webmail.database_stop_bytes'), 'reserved' => null, 'unit' => 'bytes',
             'accuracy' => $physical === null ? 'unavailable' : 'locally_measured', 'status' => $physical === null ? 'unavailable' : 'current',
             'observed_at' => $physical === null ? null : now()->toIso8601String(), 'resets_at' => null,
-            'last_error' => 'Webmail stops new content writes at 750 MiB or a lower configured cap. This is an application safeguard; other Neon branches and compute need separate account checks.'];
-        foreach (['Neon compute', 'Render instance hours', 'Cloudflare D1 activity'] as $resource) {
+            'last_error' => 'Webmail stops new content writes at 750 MiB or a lower configured cap. This is an application safeguard; '
+                .($postgres ? 'other Neon branches and compute need separate account checks.' : 'other databases, mail and files on the cPanel account share its disk quota.')];
+        foreach ($postgres ? ['Neon compute', 'cPanel hosting resources', 'Cloudflare D1 activity'] : ['cPanel hosting resources', 'Cloudflare D1 activity'] as $resource) {
             $meters[] = ['provider' => explode(' ', $resource)[0], 'resource' => $resource, 'scope' => 'Provider account', 'used' => null, 'limit' => null, 'reserved' => null, 'unit' => '',
                 'accuracy' => 'unavailable', 'status' => 'unavailable', 'observed_at' => null, 'resets_at' => null, 'last_error' => 'No verified account measurement is available.'];
         }

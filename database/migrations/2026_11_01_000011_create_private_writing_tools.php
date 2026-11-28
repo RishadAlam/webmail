@@ -19,15 +19,15 @@ return new class extends Migration
         Schema::create('mail_templates', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->text('name');
-            $table->text('subject');
-            $table->text('body');
+            $table->longText('name');
+            $table->longText('subject');
+            $table->longText('body');
             $table->timestamps();
         });
         Schema::create('mail_signatures', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
-            $table->text('body');
+            $table->longText('body');
             $table->timestamps();
         });
     }

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->string('type', 100);
             $table->unsignedInteger('size');
             $table->unsignedInteger('logical_bytes');
-            $table->text('content');
+            $table->longText('content');
             $table->timestamps();
         });
     }

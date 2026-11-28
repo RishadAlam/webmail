@@ -242,9 +242,7 @@ test.beforeAll(async ({ browser }, info) => {
             await page
                 .getByLabel('Email address', { exact: true })
                 .fill('mira@webmail.test');
-            await page
-                .getByLabel('Password', { exact: true })
-                .fill('password');
+            await page.getByLabel('Password', { exact: true }).fill('password');
             await page
                 .getByRole('button', { name: 'Sign in', exact: true })
                 .click();

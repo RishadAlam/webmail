@@ -21,9 +21,7 @@ async function login(
     }
     await page.goto('/login');
     await page.getByLabel('Email address', { exact: true }).fill(email);
-    await page
-        .getByLabel('Password', { exact: true })
-        .fill('password');
+    await page.getByLabel('Password', { exact: true }).fill('password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page).toHaveURL(
         email.startsWith('owner') ? /two-factor-challenge/ : /\/mail/,
@@ -96,9 +94,7 @@ test('review: draft and search survive account security confirmation and return'
     await page
         .getByRole('link', { name: 'Password & two-factor authentication' })
         .click();
-    await page
-        .getByLabel('Password', { exact: true })
-        .fill('password');
+    await page.getByLabel('Password', { exact: true }).fill('password');
     await page
         .getByRole('button', { name: 'Confirm password', exact: true })
         .click();
@@ -427,9 +423,7 @@ test('review: owner manages aliases, quotas, directory and masked connections on
         .click();
     await expect(page).toHaveURL(/confirm-password|admin\/connection-settings/);
     if (page.url().includes('confirm-password')) {
-        await page
-            .getByLabel('Password', { exact: true })
-            .fill('password');
+        await page.getByLabel('Password', { exact: true }).fill('password');
         await page
             .getByRole('button', { name: 'Confirm password', exact: true })
             .click();

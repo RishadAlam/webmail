@@ -132,6 +132,9 @@ class TrashDeletionTest extends TestCase
 
     public function test_database_failure_rolls_back_the_entire_selected_batch_and_counter(): void
     {
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->markTestSkipped('MySQL commits DDL implicitly, so this test cannot run inside the RefreshDatabase transaction.');
+        }
         [$user, $box] = $this->account();
         $first = $this->message($box, 'trash', 100);
         $protected = $this->message($box, 'trash', 200);

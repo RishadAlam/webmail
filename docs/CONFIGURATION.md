@@ -201,16 +201,14 @@ After changing frontend source, run `npm run build`. On this Mac, `source storag
 
 ## Prepare a hosted installation
 
-The supported architecture is **Render Free → Laravel**, **Neon Free → PostgreSQL**, **Cloudflare Email Routing → Worker → D1 spool**, and **Resend Free → outbound mail**. Original mail, attachments, drafts and sessions live in PostgreSQL; D1 holds accepted ingress until import. The Render filesystem is temporary.
+The supported architecture is **owner's cPanel hosting → Laravel**, **cPanel MySQL/MariaDB → database**, **Cloudflare Email Routing → Worker → D1 spool**, and **Resend Free → outbound mail**. Original mail, attachments, drafts and sessions live in the database; D1 holds accepted ingress until import. The cPanel filesystem holds only code, caches and logs.
 
-You need an owned domain with a Cloudflare-managed zone, owner-controlled provider accounts and a protected place for encryption keys and backups. Domain registration is not provided by this project. Confirm each account’s current Free eligibility and charging controls before creating services. Do not enable R2, paid Workers, automatic overages, extra quota-evasion accounts or artificial keep-alive pings. Render explicitly excludes Free instances from production use; this setup remains a limited pilot with sleep and availability constraints. [Render Free restrictions](https://render.com/docs/free)
+You need an owned domain with a Cloudflare-managed zone, owner-controlled provider accounts and a protected place for encryption keys and backups. Domain registration is not provided by this project. Confirm each account’s current Free eligibility and charging controls before creating services. Do not enable R2, paid Workers, automatic overages, extra quota-evasion accounts or artificial keep-alive pings. The cPanel account is owner-supplied hosting and is outside the $0 service-bill budget unless it is free. Shared hosting has no availability guarantee; this setup remains a limited pilot.
 
-**Hosting screenshots:** Render and Neon required sign-in during this walkthrough, so authenticated setup screens are not included. Use the official illustrated guides linked below with your installer. Database connection strings contain passwords; keep them out of screenshots.
-
-1. Create a Neon Free PostgreSQL project. Keep its connection URL in a secret environment setting; never commit it. Configure `sslmode=verify-full`, including inside the URL, and verify the actual hostname and certificate chain. [Neon connections](https://neon.com/docs/connect/connect-from-any-app)
+1. In cPanel **MySQL® Databases**, create a database and a user with all privileges on it. Keep the password in a password manager; never commit it. The server must be MySQL 8.0.13+ or MariaDB 10.6+.
 2. Prepare a protected production environment file outside the repository. Use the table below and the complete [deployment runbook](DEPLOYMENT.md). Generate one Laravel `APP_KEY` for this new installation and retain it across redeployments and restores.
-3. Build the reviewed `Dockerfile` and run `webmail:check-production`, migrations and `webmail:bootstrap-owner` from an owner-controlled machine using that environment file. The runbook has exact Docker commands. Render Free has no shell/one-off jobs; application startup deliberately performs none of those mutations.
-4. Deploy the reviewed image/revision using `render.yaml`: one Free service, automatic deployment off. Use the canonical HTTPS origin as `APP_URL`. `/up` confirms application boot only, not receiving or sending.
+3. Prepare the cPanel account once: PHP 8.4 with `pdo_mysql` and `zip`, the document root at `<site directory>/public`, `.env` in the site directory and the per-minute deploy cron job. The runbook lists each step.
+4. Add the FTP secrets to the GitHub `production` environment and publish a release. The workflow uploads the release zip; the cron job checks the configuration, migrates and goes live, and `deploy.log` shows `live <tag>`. Then run `webmail:bootstrap-owner` in cPanel Terminal or from the container image on your machine. Use the canonical HTTPS origin as `APP_URL`. `/up` confirms application boot only, not receiving or sending.
 5. Sign in as the newly created owner. Open **Settings → Security**, confirm and enroll an authenticator, save recovery codes, then sign out and sign back in with password and TOTP. Administration requires that MFA-verified session.
 
 | Environment setting                          | Value or purpose                                                                   |
@@ -218,18 +216,19 @@ You need an owned domain with a Cloudflare-managed zone, owner-controlled provid
 | `APP_ENV`, `APP_DEBUG`                       | `production`, `false`                                                              |
 | `APP_URL`, `MAIL_DOMAIN`                     | Exact HTTPS application origin; exact owned receiving domain                       |
 | `APP_KEY`                                    | Stable private Laravel encryption key; never replace on an existing installation   |
-| `DB_CONNECTION`, `DB_URL`, `DB_SSLMODE`      | `pgsql`, protected Neon connection URL, `verify-full`                              |
+| `DB_CONNECTION`                              | `mysql`, or `mariadb` on a MariaDB server                                          |
+| `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`      | `localhost` and the cPanel database and user; `DB_PASSWORD` stays secret           |
 | `SESSION_DRIVER`, `SESSION_ENCRYPT`          | `database`, `true`                                                                 |
 | `SESSION_SECURE_COOKIE`, `SESSION_HTTP_ONLY` | Both `true`                                                                        |
 | `SESSION_SAME_SITE`, `SESSION_DOMAIN`        | `lax` or `strict`; leave domain unset for host-only cookies                        |
-| `CACHE_STORE`, `QUEUE_CONNECTION`            | Both `database`; the blueprint does not start a queue daemon                       |
-| `LOG_CHANNEL`, `LOG_LEVEL`                   | `stderr`, `warning`                                                                |
+| `CACHE_STORE`, `QUEUE_CONNECTION`            | Both `database`; WebMail queues no jobs, so no worker runs                         |
+| `LOG_CHANNEL`, `LOG_LEVEL`                   | `daily`, `warning`                                                                 |
 | `WEBMAIL_PROVIDER`, `MAIL_MAILER`            | `resend`, `array`                                                                  |
 | `EXTERNAL_SENDING_ENABLED`                   | `false` until controlled live testing is ready; `true` allows real send requests   |
 | `INGRESS_WORKER_URL`                         | Exact HTTPS Worker origin; required at bootstrap to allow a custom Worker hostname |
 | `TRUSTED_PROXIES`                            | Only verified ingress IPs/CIDRs if needed; never `*`                               |
 
-Deploy/restart after changing hosted environment values. Do not copy local demo users, passwords or authenticator seeds into production. The setup wizard and automatic DNS provisioning are not complete: provider account setup and initial domain routing are manual owner tasks.
+After changing `.env` on the server, upload a new `deploy.ready` file with any tag text. The deploy script then rebuilds the config cache; without a zip it does not extract anything. Do not copy local demo users, passwords or authenticator seeds into production. The setup wizard and automatic DNS provisioning are not complete: provider account setup and initial domain routing are manual owner tasks.
 
 ## Connect Cloudflare receiving
 

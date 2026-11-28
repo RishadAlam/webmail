@@ -1,0 +1,62 @@
+name: Deploy
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and upload the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, xml, xmlwriter, pdo_mysql, zip
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Build the release zip
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: bash deploy/build-zip.sh "$TAG"
+
+      # The deploy script goes first, so that the first deploy has it.
+      # deploy.ready goes last, so that cron starts only after the zip is complete.
+      - name: Upload over FTPS
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PORT: ${{ secrets.FTP_PORT || 21 }}
+          FTP_TARGET: ${{ secrets.FTP_TARGET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          netrc="$RUNNER_TEMP/ftp.netrc"
+          trap 'rm -f "$netrc"' EXIT
+          (umask 077 && printf 'machine %s\nlogin %s\npassword %s\n' "$FTP_HOST" "$FTP_USER" "$FTP_PASSWORD" > "$netrc")
+          base="ftp://$FTP_HOST:$FTP_PORT/${FTP_TARGET%/}"
+          upload() {
+            curl --fail --silent --show-error --ssl-reqd --ftp-create-dirs \
+              --netrc-file "$netrc" --upload-file "$1" "$base/$2"
+          }
+          upload deploy/cpanel-deploy.sh deploy/cpanel-deploy.sh
+          upload build/release.zip release.zip
+          upload build/deploy.ready deploy.ready
