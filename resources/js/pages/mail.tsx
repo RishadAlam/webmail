@@ -326,6 +326,7 @@ export default function MailPage(props: MailProps) {
                 <button
                     className="compose-button"
                     aria-label="Compose"
+                    disabled={!mailbox}
                     onClick={() => mailbox && void compose.open(mailbox.id)}
                 >
                     <Pencil size={23} />
@@ -653,12 +654,20 @@ export default function MailPage(props: MailProps) {
             ) : messages.length === 0 ? (
                 <Empty
                     title={
-                        filters.q ? 'No messages found' : 'All clear in here'
+                        !mailbox
+                            ? 'No mailbox yet'
+                            : filters.q
+                              ? 'No messages found'
+                              : 'All clear in here'
                     }
                     description={
-                        filters.q
-                            ? 'Try another sender or subject, or clear your search.'
-                            : 'Messages in this folder will appear here.'
+                        !mailbox
+                            ? ['owner', 'admin'].includes(String(user.role))
+                                ? 'Create a mailbox for yourself in Administration. It asks for two-step sign-in first.'
+                                : 'Ask an administrator to give you access to a mailbox.'
+                            : filters.q
+                              ? 'Try another sender or subject, or clear your search.'
+                              : 'Messages in this folder will appear here.'
                     }
                 />
             ) : (
@@ -1238,6 +1247,7 @@ export default function MailPage(props: MailProps) {
             </main>
             <button
                 className="mobile-compose compose-button"
+                disabled={!mailbox}
                 onClick={() => mailbox && void compose.open(mailbox.id)}
             >
                 <Pencil size={22} />

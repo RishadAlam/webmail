@@ -921,8 +921,13 @@ progress::-moz-progress-bar {
     margin-bottom: 20px;
 }
 .sheet-heading h2 {
+    min-width: 0;
     font-size: 1.25rem;
     letter-spacing: -0.4px;
+}
+/* A logotype is exempt from text resizing (WCAG 1.4.4); px keeps the close button inside a 320 px drawer at 200% text. */
+.sheet-heading .brand {
+    font-size: 23px;
 }
 .sheet-heading::before {
     content: '';

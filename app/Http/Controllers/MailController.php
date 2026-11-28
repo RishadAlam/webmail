@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\IngressNotConfigured;
 use App\Models\Address;
 use App\Models\Draft;
 use App\Models\Mailbox;
@@ -228,6 +229,16 @@ class MailController extends Controller
 
     public function sync(ImportService $importer): mixed
     {
-        return response()->json([...$importer->sync(), 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);
+        try {
+            $result = $importer->sync();
+        } catch (IngressNotConfigured) {
+            return response()->json(['message' => "Receiving isn't connected yet. An administrator can connect it in Administration → Connections."], 503);
+        } catch (\Throwable $error) {
+            report($error);
+
+            return response()->json(['message' => 'New mail could not be checked. Try again in a few minutes.'], 503);
+        }
+
+        return response()->json([...$result, 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);
     }
 }

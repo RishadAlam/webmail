@@ -2,6 +2,7 @@
 
 namespace App\Providers\Mail;
 
+use App\Exceptions\IngressNotConfigured;
 use App\Services\ConnectionConfiguration;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -15,7 +16,7 @@ class WorkerIngressGateway implements IngressGateway, RecipientDirectoryGateway
         $url = app(ConnectionConfiguration::class)->workerUrl();
         $secret = app(ConnectionConfiguration::class)->value('worker_secret');
         if (! $url || ! str_starts_with($url, 'https://') || ! $secret) {
-            throw new \RuntimeException('Ingress connection is not configured.');
+            throw new IngressNotConfigured;
         }
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
