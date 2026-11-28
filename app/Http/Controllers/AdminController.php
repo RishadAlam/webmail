@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Concerns\AuthorizesAdministration;
+use App\Concerns\PublishesRecipientDirectory;
 use App\Models\Address;
 use App\Models\Mailbox;
 use App\Models\SendIntent;
 use App\Models\User;
 use App\Services\AdminMailboxes;
+use App\Services\ConnectionConfiguration;
 use App\Services\ImportIncidents;
 use App\Services\RecipientDirectory;
 use App\Services\UsageService;
@@ -19,7 +21,7 @@ use Inertia\Inertia;
 
 class AdminController extends Controller
 {
-    use AuthorizesAdministration;
+    use AuthorizesAdministration, PublishesRecipientDirectory;
 
     public function index(Request $request, UsageService $usage, RecipientDirectory $directory, AdminMailboxes $administration): mixed
     {
@@ -39,6 +41,13 @@ class AdminController extends Controller
             'deliveries' => SendIntent::select(['id', 'status', 'recipients', 'last_error', 'created_at'])->latest()->limit(30)->get(),
             'importIncidents' => app(ImportIncidents::class)->summary(),
             'audits' => DB::table('audit_events')->latest('id')->limit(30)->get(), 'simulation' => config('webmail.provider') === 'mock',
+            'setup' => [
+                'domain' => config('webmail.domain'),
+                'receiving' => app(ConnectionConfiguration::class)->value('worker_url') !== null && app(ConnectionConfiguration::class)->value('worker_secret') !== null,
+                'sending_key' => app(ConnectionConfiguration::class)->value('resend_key') !== null,
+                'sending_enabled' => (bool) config('webmail.sending_enabled'),
+                'organization_bytes' => (int) config('webmail.organization_bytes'),
+            ],
             'returnMailbox' => $request->user()->mailboxes()->first()?->id]);
     }
 
@@ -48,7 +57,7 @@ class AdminController extends Controller
         $data = $request->validate(['name' => 'required|string|max:80', 'address' => ['required', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/'], 'password' => ['required', 'string', Password::default()]]);
         $administration->createMember($request->user(), $data);
 
-        return response()->json(['message' => 'User created. Receiving is pending recipient-directory synchronization.'], 201);
+        return response()->json(['message' => 'Person added. They can sign in now.', 'directory' => $this->publishDirectory()], 201);
     }
 
     public function toggleUser(Request $request, User $user): mixed
@@ -72,7 +81,7 @@ class AdminController extends Controller
             DB::table('audit_events')->insert(['user_id' => $request->user()->id, 'action' => $data['active'] ? 'user.reinstated' : 'user.suspended', 'target' => (string) $user->id, 'created_at' => now(), 'updated_at' => now()]);
         });
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true, 'directory' => $this->publishDirectory()]);
     }
 
     public function syncDirectory(Request $request, RecipientDirectory $directory): mixed

@@ -93,10 +93,10 @@ test('review: draft and search survive account security confirmation and return'
     await page
         .getByRole('link', { name: 'Password & two-factor authentication' })
         .click();
-    await page.getByLabel('Password', { exact: true }).fill('password');
     await page
-        .getByRole('button', { name: 'Confirm password', exact: true })
-        .click();
+        .getByLabel('Enter your password', { exact: true })
+        .fill('password');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(page).toHaveURL(/settings\/security/);
     await page.getByRole('link', { name: 'Back to mail', exact: true }).click();
     await expect(page).toHaveURL(/q=collection/);
@@ -356,26 +356,29 @@ test('review: owner manages aliases, quotas, directory and masked connections on
     await login(page, 'owner@webmail.test');
     await enterCode(page, await fixtureTotp());
     await expect(page).toHaveURL(/\/mail/);
-    await page.goto('/admin?section=Mailboxes');
+    await page.goto('/admin?section=Users');
     await expect(
-        page.getByRole('heading', { name: 'Mailboxes', exact: true }),
+        page.getByRole('heading', { name: 'Users', exact: true }),
     ).toBeVisible();
     await page.reload();
     await expect(
-        page.getByRole('heading', { name: 'Mailboxes', exact: true }),
+        page.getByRole('heading', { name: 'Users', exact: true }),
     ).toBeVisible();
+    await page.locator('.user-row').filter({ hasText: 'Mira Chen' }).click();
     await page
-        .getByRole('button', { name: 'Manage Mira Chen', exact: true })
+        .getByRole('button', { name: 'Storage limit and extra addresses' })
         .click();
-    await page.getByLabel('Mailbox limit (MiB)', { exact: true }).fill('20');
-    await page
-        .getByRole('button', { name: 'Save allocation', exact: true })
-        .click();
+    await page.getByLabel('Limit in MB', { exact: true }).fill('20');
+    await page.getByRole('button', { name: 'Save limit', exact: true }).click();
     await expect(
-        page.getByText('Storage allocation saved.', { exact: true }),
+        page.getByText('Storage limit saved.', { exact: true }),
     ).toBeVisible();
-    await page.getByLabel('New alias', { exact: false }).fill('studio-review');
-    await page.getByRole('button', { name: 'Add alias', exact: true }).click();
+    await page
+        .getByLabel('Add another address', { exact: false })
+        .fill('studio-review');
+    await page
+        .getByRole('button', { name: 'Add address', exact: true })
+        .click();
     await expect(
         page.getByRole('checkbox', {
             name: 'studio-review@webmail.test',
@@ -395,10 +398,7 @@ test('review: owner manages aliases, quotas, directory and masked connections on
         }),
     ).not.toBeChecked();
     await expect(
-        page.getByRole('button', {
-            name: 'Close Manage Mira Chen',
-            exact: true,
-        }),
+        page.getByRole('button', { name: 'Close Mira Chen', exact: true }),
     ).toBeInViewport();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.screenshot({
@@ -406,24 +406,20 @@ test('review: owner manages aliases, quotas, directory and masked connections on
         fullPage: false,
     });
     await page
-        .getByRole('button', { name: 'Close Manage Mira Chen', exact: true })
+        .getByRole('button', { name: 'Close Mira Chen', exact: true })
         .click();
     await page
-        .getByRole('button', { name: 'Synchronize addresses', exact: true })
+        .getByRole('button', { name: 'Close Mira Chen', exact: true })
         .click();
-    await expect(
-        page.getByText(/addresses · revision \d+ · Simulated locally/),
-    ).toBeVisible();
-    await page.getByRole('button', { name: /Change section/ }).click();
-    await page
-        .getByRole('button', { name: 'Connections', exact: true })
-        .click();
+    await expect(page.locator('.admin-banner')).toHaveCount(0);
+    await page.getByRole('button', { name: /Choose another section/ }).click();
+    await page.getByRole('link', { name: 'Email setup', exact: true }).click();
     await expect(page).toHaveURL(/confirm-password|admin\/connection-settings/);
     if (page.url().includes('confirm-password')) {
-        await page.getByLabel('Password', { exact: true }).fill('password');
         await page
-            .getByRole('button', { name: 'Confirm password', exact: true })
-            .click();
+            .getByLabel('Enter your password', { exact: true })
+            .fill('password');
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
     }
     await expect(page).toHaveURL(/admin\/connection-settings/);
     const fictionalKey = 'fixture-only-not-a-real-cloudflare-token';
@@ -550,10 +546,10 @@ test('review: enabling two-factor after confirming the password stays on Securit
 }) => {
     await login(page, 'signin@webmail.test');
     await page.goto('/settings/security');
-    await page.getByLabel('Password', { exact: true }).fill('password');
     await page
-        .getByRole('button', { name: 'Confirm password', exact: true })
-        .click();
+        .getByLabel('Enter your password', { exact: true })
+        .fill('password');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(page).toHaveURL(/settings\/security/);
     try {
         await page

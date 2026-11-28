@@ -22,10 +22,10 @@ void createInertiaApp({
             case name === 'welcome':
             case name.startsWith('help/'):
                 return null;
-            case name === 'mail' || name === 'admin':
+            case name === 'mail' ||
+                name === 'admin' ||
+                name === 'auth/confirm-password':
                 return MailLayout;
-            case name === 'auth/confirm-password':
-                return [MailLayout, AuthLayout];
             case name.startsWith('auth'):
                 return AuthLayout;
             case name.startsWith('settings/'):

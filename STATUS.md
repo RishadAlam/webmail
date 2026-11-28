@@ -4,6 +4,16 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Administration redesign — November 29, 2026
+
+An impeccable critique scored the UI 26/40 and found Administration confusing for a non-technical owner. Administration now uses plain-language sections: **Home**, **Users**, **Shared mailboxes**, **Email setup**, **Mail activity**, **Storage & limits** and **Security log**. Navigation uses real links.
+
+- **Home** is a setup and health checklist (receiving, sending, people, problems, storage) with one **Next step**. Pipeline details sit behind **Technical details**.
+- **People and Mailboxes are merged into Users.** Each person opens one sheet with mailbox storage, extra addresses, password reset, recovery email, sign-out-everywhere and suspension. The administrator's password is asked once per sheet. Shared mailboxes have their own section. **Add person** offers a generated password and **Copy sign-in details**.
+- **Address publishing is automatic.** Creating people, mailboxes or aliases, changing membership and suspending publish the directory to the Worker after the change commits. A failed publish keeps the change and shows **Some addresses can't receive mail yet** with **Update now**.
+- **Wording:** Mail activity, Storage & limits and the Security log no longer use jargon, show sizes in KB/MB/GB, hide **Try again** when nothing is pending, and describe each audit entry in words.
+- **Password confirmation** uses the same card as sign-in.
+
 ## Sign-in, recovery and account switching — November 28, 2026
 
 At the owner's request, sign-in follows Gmail's flow with WebMail's own logo and wording (no Google marks): email, then password, then the 2-Step code, plus a **Choose an account** screen.
@@ -19,7 +29,7 @@ At the owner's request, sign-in follows Gmail's flow with WebMail's own logo and
 
 The owner's installation runs at `https://mail.hookstack.pro` from GitHub releases v0.1.0–v0.1.4 on cPanel with MySQL. The receiving domain is `hookstack.pro`. The owner has enrolled TOTP.
 
-- **Receiving:** Worker `webmail-ingress` on the custom domain `ingress.hookstack.pro`, with a dedicated D1 spool and the `INGRESS_SECRET` and `RESEND_WEBHOOK_SECRET` secrets. Its production Wrangler config is local and git-ignored. Cloudflare Email Routing was already active on the zone. With the owner's approval, the `admin@hookstack.pro` rule (previously forwarding), a new `support@hookstack.pro` rule and the catch-all (previously drop) all route to the Worker. The Worker accepts only synchronized directory addresses and rejects the rest, so mail to unknown addresses now bounces instead of being dropped. A new person needs only **Synchronize addresses**. MX/SPF records are unchanged. A message sent to `support@` before these changes was dropped.
+- **Receiving:** Worker `webmail-ingress` on the custom domain `ingress.hookstack.pro`, with a dedicated D1 spool and the `INGRESS_SECRET` and `RESEND_WEBHOOK_SECRET` secrets. Its production Wrangler config is local and git-ignored. Cloudflare Email Routing was already active on the zone. With the owner's approval, the `admin@hookstack.pro` rule (previously forwarding), a new `support@hookstack.pro` rule and the catch-all (previously drop) all route to the Worker. The Worker accepts only synchronized directory addresses and rejects the rest, so mail to unknown addresses now bounces instead of being dropped. Address changes are published automatically. MX/SPF records are unchanged. A message sent to `support@` before these changes was dropped.
 - **Sending:** Resend domain `hookstack.pro` verified (DKIM, SPF). WebMail holds a domain-restricted sending key, a full-access usage key and a read-only Cloudflare token (Zone Read, DNS Read). Resend webhooks go to `https://ingress.hookstack.pro/webhooks/resend`. With the owner's approval, `EXTERNAL_SENDING_ENABLED` is `true`.
 - **Owner mailbox:** owners and administrators can now create one mailbox at their own sign-in address. Joining existing or shared mailboxes stays blocked.
 

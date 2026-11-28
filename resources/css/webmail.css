@@ -1673,7 +1673,7 @@ progress::-moz-progress-bar {
 }
 .admin-form small {
     color: var(--text-muted);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     line-height: 1.6;
 }
 .mailbox-admin-row {
@@ -3046,4 +3046,283 @@ progress::-moz-progress-bar {
     width: 32px;
     height: 32px;
     font-size: 0.8125rem;
+}
+
+.admin-nav a.nav-item,
+.admin-drawer-nav a.nav-item {
+    text-decoration: none;
+}
+.admin-banner,
+.admin-next {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 0 0 24px;
+    padding: 16px 20px;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+}
+.admin-banner {
+    background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--warning) 30%, var(--surface));
+}
+.admin-banner > svg {
+    flex: none;
+    color: var(--warning);
+}
+.admin-banner > div,
+.admin-next > p {
+    flex: 1;
+    min-width: 0;
+}
+.admin-banner p {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+.admin-next {
+    background: var(--selected);
+    border-color: transparent;
+}
+.admin-next-done {
+    background: var(--surface-subtle);
+}
+.admin-next p {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+.setup-checks,
+.user-list,
+.audit-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.setup-check {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+}
+.setup-check strong {
+    font-weight: 500;
+}
+.setup-check p {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+.setup-state {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+.check-done {
+    color: #146c2e;
+}
+.dark .check-done {
+    color: #6dd58c;
+}
+.check-attention {
+    color: var(--warning);
+}
+.check-todo {
+    color: var(--text-muted);
+}
+.setup-check .text-button,
+.setup-check button.text-button {
+    font-size: 0.875rem;
+    font-weight: 500;
+    min-height: 40px;
+}
+.admin-details {
+    margin-top: 24px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+.admin-details > summary {
+    width: fit-content;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    color: var(--brand-accent);
+    font-weight: 500;
+    cursor: pointer;
+}
+.admin-details > p {
+    margin-top: 8px;
+    max-width: 70ch;
+    line-height: 1.6;
+}
+.user-list li {
+    border-bottom: 1px solid var(--line);
+}
+.user-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.user-row:hover {
+    background: var(--hover);
+}
+.user-row:focus-visible {
+    outline: 2px solid var(--brand-accent);
+    outline-offset: -2px;
+}
+.user-row > svg {
+    flex: none;
+    color: var(--text-muted);
+}
+.user-identity {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+.user-identity strong {
+    font-weight: 500;
+}
+.user-identity small {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+.user-facts {
+    display: flex;
+    gap: 20px;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+.user-facts > span:first-child {
+    min-width: 92px;
+}
+.user-warning {
+    color: var(--warning);
+    font-weight: 500;
+}
+.user-sheet-summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+}
+.user-sheet-summary small {
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+}
+.admin-subsection h4 {
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+.danger-zone h3 {
+    color: var(--danger);
+}
+.address-input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.address-input input {
+    flex: 1;
+    min-width: 0;
+}
+.address-input > span {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+.signin-details {
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.admin-menu-toggle svg:last-child {
+    margin-left: auto;
+}
+@media (max-width: 767px) {
+    .setup-check {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+    .setup-state {
+        grid-column: 2;
+    }
+    .setup-check > .text-button {
+        grid-column: 2;
+        justify-self: start;
+    }
+    .user-row {
+        flex-wrap: wrap;
+    }
+    .user-identity {
+        flex-basis: calc(100% - 96px);
+    }
+    .user-facts {
+        order: 3;
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+        padding-left: 56px;
+        white-space: normal;
+    }
+    .user-facts > span:first-child {
+        min-width: 0;
+    }
+    .admin-banner,
+    .admin-next {
+        flex-wrap: wrap;
+    }
+    .admin-banner > div {
+        flex-basis: calc(100% - 36px);
+    }
+    .admin-banner > button,
+    .admin-next > :is(a, button) {
+        margin-left: auto;
+    }
+}
+.admin-subsection progress {
+    display: block;
+    width: 100%;
+    margin: 10px 0 16px;
+}
+.admin-subsection.admin-form {
+    margin-top: 0;
+    gap: 14px;
+}
+.admin-subsection.admin-form :is(h3, h4) {
+    margin-bottom: 0;
+}
+.admin-subsection h4 + .field-help {
+    margin-top: -6px;
+}
+.admin-subsection .field-help {
+    margin-bottom: 12px;
+}
+@media (max-width: 767px) {
+    .setup-check {
+        row-gap: 6px;
+        padding: 16px 0;
+    }
+    .setup-state {
+        display: none;
+    }
+    .admin-next > p {
+        flex-basis: 100%;
+    }
 }

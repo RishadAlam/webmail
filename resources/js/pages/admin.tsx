@@ -1,33 +1,43 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import {
+    Activity,
     ArrowLeft,
-    ChevronRight,
-    Gauge,
-    Globe2,
-    Mail,
-    Menu,
-    Plus,
+    ChevronDown,
+    CircleAlert,
+    CircleCheck,
+    CircleDashed,
+    Copy,
+    HardDrive,
+    House,
+    Inbox,
+    Plug,
     ShieldCheck,
     Users,
     X,
 } from 'lucide-react';
 import { Brand, IconButton, Sheet } from '@/components/webmail/ui';
-import { api, initials } from '@/lib/mail';
+import { api } from '@/lib/mail';
 import { useMailNavigation } from '@/lib/mail-navigation';
 import {
     ImportIncidents,
     type ImportIncidentSummary,
 } from '@/components/webmail/admin-import-incidents';
 import {
-    MailboxAdministration,
-    PersonAccess,
     ProviderConnections,
     type AdminAddress,
     type AdminLimits,
     type AdminMailbox,
+    type AdminPerson,
     type DirectoryState,
 } from '@/components/webmail/admin-controls';
+import {
+    DirectoryBanner,
+    SharedMailboxesSection,
+    UsersSection,
+    sizeText,
+} from '@/components/webmail/admin-users';
+
 type Meter = {
     provider: string;
     resource: string;
@@ -42,28 +52,28 @@ type Meter = {
     resets_at: string | null;
     last_error: string | null;
 };
-type Person = {
-    id: number;
-    name: string;
-    email: string;
-    role: string;
-    active: boolean;
-    two_factor_confirmed_at: string | null;
+type Delivery = {
+    id: string;
+    status: string;
+    recipients: number;
+    last_error: string | null;
+    created_at: string;
+};
+type Setup = {
+    domain: string;
+    receiving: boolean;
+    sending_key: boolean;
+    sending_enabled: boolean;
+    organization_bytes: number;
 };
 type Props = {
-    people: Person[];
+    people: AdminPerson[];
     mailboxes: AdminMailbox[];
     addresses: AdminAddress[];
     limits: AdminLimits;
     directory: DirectoryState;
     meters: Meter[];
-    deliveries: {
-        id: string;
-        status: string;
-        recipients: number;
-        last_error: string | null;
-        created_at: string;
-    }[];
+    deliveries: Delivery[];
     importIncidents: ImportIncidentSummary;
     audits: {
         id: number;
@@ -72,92 +82,108 @@ type Props = {
         created_at: string;
     }[];
     simulation: boolean;
+    setup: Setup;
     returnMailbox: number | null;
 };
+
+const sections = [
+    { key: 'Overview', label: 'Home', icon: House },
+    { key: 'Users', label: 'Users', icon: Users },
+    { key: 'Shared', label: 'Shared mailboxes', icon: Inbox },
+    { key: 'Connections', label: 'Email setup', icon: Plug },
+    { key: 'Delivery', label: 'Mail activity', icon: Activity },
+    { key: 'Usage', label: 'Storage & limits', icon: HardDrive },
+    { key: 'Security', label: 'Security log', icon: ShieldCheck },
+] as const;
+type SectionKey = (typeof sections)[number]['key'];
+const legacySections: Record<string, SectionKey> = {
+    People: 'Users',
+    Mailboxes: 'Users',
+};
+const sectionHref = (key: SectionKey) =>
+    key === 'Connections'
+        ? '/admin/connection-settings'
+        : `/admin?section=${key}`;
+
+const deliveryText: Record<string, string> = {
+    queued: 'Waiting to send',
+    dispatching: 'Sending',
+    accepted: 'Sent · waiting for the delivery report',
+    delivered: 'Delivered',
+    partially_delivered: 'Delivered to some recipients',
+    deferred: 'Delayed by the recipient’s mail server',
+    bounced: 'Bounced',
+    complained: 'Marked as spam by a recipient',
+    failed: 'Not sent',
+    delivery_failed: 'Not delivered',
+    uncertain: 'Not sure it was sent. Don’t send it again until it’s checked.',
+    held: 'Held: the sending limit was reached',
+};
+const problemStatuses = [
+    'bounced',
+    'complained',
+    'failed',
+    'delivery_failed',
+    'uncertain',
+];
+
+const auditText: Record<string, string> = {
+    'user.created': 'Added a person',
+    'user.suspended': 'Suspended an account',
+    'user.reinstated': 'Reinstated an account',
+    'user.sessions_revoked': 'Signed a person out everywhere',
+    'user.password_reset': 'Reset a password',
+    'user.password_recovered': 'Password reset with a recovery code',
+    'user.recovery_email_set': 'Set a recovery email',
+    'user.recovery_email_removed': 'Removed a recovery email',
+    'mailbox.created': 'Created a mailbox',
+    'mailbox.quota_changed': 'Changed a storage limit',
+    'address.created': 'Added an address',
+    'address.enabled': 'Turned an address on',
+    'address.disabled': 'Turned an address off',
+    'mailbox.membership_changed': 'Changed who can use a mailbox',
+    'connection.updated': 'Changed email setup',
+    'connection.cleared': 'Removed an email setup value',
+    'connection.checked': 'Checked a connection',
+    'message.exported': 'Downloaded an original message',
+    'messages.permanently_deleted': 'Emptied the trash',
+};
+
 export default function Admin(props: Props) {
     const navigation = useMailNavigation();
     const page = usePage();
     const actor = page.props.auth.user;
-    const requestedSection = page.url.startsWith('/admin/connection-settings')
+    const requested = page.url.startsWith('/admin/connection-settings')
         ? 'Connections'
-        : new URL(page.url, location.origin).searchParams.get('section');
-    const section = [
-        'Overview',
-        'People',
-        'Mailboxes',
-        'Connections',
-        'Delivery',
-        'Usage',
-        'Security',
-    ].includes(requestedSection ?? '')
-        ? requestedSection!
-        : 'Overview';
+        : (new URL(page.url, location.origin).searchParams.get('section') ??
+          'Overview');
+    const section: SectionKey =
+        legacySections[requested] ??
+        (sections.some((item) => item.key === requested)
+            ? (requested as SectionKey)
+            : 'Overview');
+    const current = sections.find((item) => item.key === section)!;
     const [navigationOpen, setNavigationOpen] = useState(false);
-    const setSection = (name: string) => {
-        setNavigationOpen(false);
-        if (name === 'Connections')
-            router.get(
-                '/admin/connection-settings',
-                {},
-                { preserveState: true },
-            );
-        else
-            router.push({
-                url: `/admin?section=${encodeURIComponent(name)}`,
-                preserveState: true,
-            });
-    };
-    const [create, setCreate] = useState(false),
-        [name, setName] = useState(''),
-        [address, setAddress] = useState(''),
-        [password, setPassword] = useState(''),
-        [busy, setBusy] = useState(false),
-        [message, setMessage] = useState(''),
-        [suspend, setSuspend] = useState<Person | null>(null);
-    const sections = [
-        ['Overview', Gauge],
-        ['People', Users],
-        ['Mailboxes', Mail],
-        ['Connections', Globe2],
-        ['Delivery', Mail],
-        ['Usage', Gauge],
-        ['Security', ShieldCheck],
-    ] as const;
-    const sectionNavigation = sections.map(([name, Icon]) => (
-        <button
-            key={name}
-            aria-current={section === name ? 'page' : undefined}
-            className={`nav-item ${section === name ? 'active' : ''}`}
-            onClick={() => setSection(name)}
+    const [create, setCreate] = useState(false);
+    const [message, setMessage] = useState('');
+
+    const sectionNavigation = sections.map(({ key, label, icon: Icon }) => (
+        <Link
+            key={key}
+            href={sectionHref(key)}
+            preserveState={key !== 'Connections'}
+            aria-current={section === key ? 'page' : undefined}
+            className={`nav-item ${section === key ? 'active' : ''}`}
+            onClick={() => setNavigationOpen(false)}
         >
-            <Icon size={19} />
-            {name}
-        </button>
+            <Icon size={19} aria-hidden="true" />
+            {label}
+        </Link>
     ));
-    const createPerson = async () => {
-        setBusy(true);
-        setMessage('');
-        try {
-            const result = await api<{ message: string }>(
-                '/admin/people',
-                'POST',
-                { name, address, password },
-            );
-            setCreate(false);
-            setPassword('');
-            setName('');
-            setAddress('');
-            setMessage(result.message);
-            router.reload();
-        } catch (e) {
-            setMessage((e as Error).message);
-        } finally {
-            setBusy(false);
-        }
-    };
+
     return (
         <div className="admin-app">
-            <Head title={`Admin · ${section}`} />
+            <Head title={`Admin · ${current.label}`} />
             <header className="admin-header">
                 <Brand />
                 <span className="admin-mode">Administration</span>
@@ -176,11 +202,12 @@ export default function Admin(props: Props) {
             </header>
             <button
                 className="admin-menu-toggle"
-                aria-label={`${section} Change section`}
+                aria-label={`${current.label}. Choose another section`}
                 onClick={() => setNavigationOpen(true)}
             >
-                <Menu size={20} />
-                {section} <span>Change section</span>
+                <current.icon size={20} aria-hidden="true" />
+                {current.label}
+                <ChevronDown size={18} aria-hidden="true" />
             </button>
             <div className="admin-grid">
                 <nav className="admin-nav" aria-label="Administration sections">
@@ -188,20 +215,11 @@ export default function Admin(props: Props) {
                 </nav>
                 <main className="admin-main" tabIndex={-1}>
                     <div className="admin-title">
-                        <div>
-                            <p className="admin-context">WebMail workspace</p>
-                            <h1>{section}</h1>
-                        </div>
-                        {section === 'People' && (
-                            <button
-                                className="primary"
-                                onClick={() => setCreate(true)}
-                            >
-                                <Plus size={17} />
-                                Add person
-                            </button>
-                        )}
+                        <h1>{current.label}</h1>
                     </div>
+                    {section !== 'Connections' && section !== 'Overview' && (
+                        <DirectoryBanner directory={props.directory} />
+                    )}
                     {message && (
                         <div className="notice" role="status">
                             {message}
@@ -213,174 +231,26 @@ export default function Admin(props: Props) {
                         </div>
                     )}
                     {section === 'Overview' && (
-                        <>
-                            <p className="section-intro">
-                                A clear view of your mail workspace.
-                            </p>
-                            <div className="status-banner">
-                                <ShieldCheck size={22} />
-                                <div>
-                                    <strong>Strict-free pilot</strong>
-                                    <p>
-                                        Paid services and automatic upgrades are
-                                        disabled. Availability depends on
-                                        provider free-tier capacity.
-                                    </p>
-                                </div>
-                            </div>
-                            <h2>Connection readiness</h2>
-                            <div className="readiness-row">
-                                <div>
-                                    <strong>Incoming mail</strong>
-                                    <p>
-                                        Cloudflare Email Routing → durable D1
-                                        spool → WebMail
-                                    </p>
-                                </div>
-                                <span className="status-pill warning">
-                                    Not live-verified
-                                </span>
-                            </div>
-                            <div className="readiness-row">
-                                <div>
-                                    <strong>Outgoing mail</strong>
-                                    <p>
-                                        {props.simulation
-                                            ? 'Deterministic local adapter. No messages leave this application.'
-                                            : 'Resend transport configured; live delivery still requires verification.'}
-                                    </p>
-                                </div>
-                                <span className="status-pill">
-                                    {props.simulation
-                                        ? 'Local simulator'
-                                        : 'Verification pending'}
-                                </span>
-                            </div>
-                            <div className="readiness-row">
-                                <div>
-                                    <strong>People & mailboxes</strong>
-                                    <p>
-                                        {props.people.length} of{' '}
-                                        {props.limits.max_users} pilot accounts
-                                        · managed here in WebMail
-                                    </p>
-                                </div>
-                                <button
-                                    className="text-button"
-                                    onClick={() => setSection('People')}
-                                >
-                                    Manage people <ChevronRight size={15} />
-                                </button>
-                            </div>
-                            <div className="readiness-row">
-                                <div>
-                                    <strong>Mailbox storage</strong>
-                                    <p>
-                                        Content is stored in the application
-                                        database. Provider capacity is shown
-                                        separately.
-                                    </p>
-                                </div>
-                                <button
-                                    className="text-button"
-                                    onClick={() => setSection('Usage')}
-                                >
-                                    Review usage <ChevronRight size={15} />
-                                </button>
-                            </div>
-                            <p className="field-help">
-                                This is a strict-free pilot. Provider signup,
-                                initial deployment, master key and database
-                                connection remain owner bootstrap steps.
-                            </p>
-                        </>
+                        <Home {...props} onAddPerson={() => setCreate(true)} />
                     )}
-                    {section === 'People' && (
-                        <>
-                            <p className="section-intro">
-                                Create private accounts without sending anyone
-                                to a provider dashboard.
-                            </p>
-                            <div className="people-list">
-                                {props.people.map((person) => (
-                                    <div className="person-row" key={person.id}>
-                                        <span className="sender-avatar">
-                                            {initials(person.name)}
-                                        </span>
-                                        <div className="person-identity">
-                                            <strong>{person.name}</strong>
-                                            <p>{person.email}</p>
-                                        </div>
-                                        <span className="person-role">
-                                            {person.role}
-                                        </span>
-                                        {person.role === 'member' &&
-                                            person.id !== actor.id && (
-                                                <PersonAccess person={person} />
-                                            )}
-                                        <span
-                                            className={`status-pill ${!person.active ? 'warning' : ''}`}
-                                        >
-                                            {person.active
-                                                ? 'Active'
-                                                : 'Suspended'}
-                                        </span>
-                                        {person.role === 'member' &&
-                                            person.id !== actor.id && (
-                                                <button
-                                                    className="text-button"
-                                                    onClick={() => {
-                                                        setMessage('');
-                                                        setSuspend(person);
-                                                    }}
-                                                >
-                                                    {person.active
-                                                        ? 'Suspend'
-                                                        : 'Reinstate'}
-                                                </button>
-                                            )}
-                                    </div>
-                                ))}
-                            </div>
-                            <p className="field-help">
-                                New receiving addresses remain pending until the
-                                edge directory is synchronized. Local suspension
-                                takes effect immediately; remote routing status
-                                is separate.
-                            </p>
-                        </>
-                    )}
-                    {section === 'Mailboxes' && (
-                        <MailboxAdministration
-                            boxes={props.mailboxes}
+                    {section === 'Users' && (
+                        <UsersSection
                             people={props.people}
+                            boxes={props.mailboxes}
                             addresses={props.addresses}
                             limits={props.limits}
-                            directory={props.directory}
                             actor={actor.id}
+                            onAdd={() => setCreate(true)}
                         />
                     )}
-                    {section === 'Usage' && (
-                        <>
-                            <p className="section-intro">
-                                Exact sources, shared allowances, and honest
-                                gaps. Unknown is never zero.
-                            </p>
-                            <div className="usage-list">
-                                {props.meters.map((meter) => (
-                                    <UsageMeter
-                                        key={meter.resource}
-                                        meter={meter}
-                                    />
-                                ))}
-                            </div>
-                            <p className="field-help">
-                                WebMail holds sending at 95% to protect
-                                operational headroom. The local daily guard uses
-                                a rolling 24 hours; live reset times must come
-                                from the provider.
-                            </p>
-                        </>
+                    {section === 'Shared' && (
+                        <SharedMailboxesSection
+                            people={props.people}
+                            boxes={props.mailboxes}
+                            addresses={props.addresses}
+                            limits={props.limits}
+                            actor={actor.id}
+                        />
                     )}
                     {section === 'Connections' && (
                         <ProviderConnections owner={actor.role === 'owner'} />
@@ -388,15 +258,11 @@ export default function Admin(props: Props) {
                     {section === 'Delivery' && (
                         <>
                             <ImportIncidents summary={props.importIncidents} />
-                            <h2>Outgoing delivery</h2>
-                            <p className="section-intro">
-                                Provider acceptance and delivery to a recipient
-                                server are separate events.
-                            </p>
+                            <h2>Sent mail</h2>
                             {props.deliveries.length === 0 ? (
                                 <p className="admin-empty">
-                                    No send intents yet. They appear here when a
-                                    user sends a message.
+                                    Nothing sent yet. Messages people send
+                                    appear here with their delivery result.
                                 </p>
                             ) : (
                                 props.deliveries.map((delivery) => (
@@ -405,14 +271,25 @@ export default function Admin(props: Props) {
                                         key={delivery.id}
                                     >
                                         <div>
-                                            <strong>
-                                                {delivery.status === 'accepted'
-                                                    ? 'Accepted · delivery pending'
-                                                    : delivery.status}
+                                            <strong
+                                                className={
+                                                    problemStatuses.includes(
+                                                        delivery.status,
+                                                    )
+                                                        ? 'error-text'
+                                                        : undefined
+                                                }
+                                            >
+                                                {deliveryText[
+                                                    delivery.status
+                                                ] ?? delivery.status}
                                             </strong>
                                             <p>
-                                                {delivery.recipients} recipient
-                                                deliveries ·{' '}
+                                                To {delivery.recipients}{' '}
+                                                {delivery.recipients === 1
+                                                    ? 'recipient'
+                                                    : 'recipients'}{' '}
+                                                ·{' '}
                                                 {new Date(
                                                     delivery.created_at,
                                                 ).toLocaleString()}
@@ -423,57 +300,17 @@ export default function Admin(props: Props) {
                                                 </p>
                                             )}
                                         </div>
-                                        <code>{delivery.id.slice(0, 8)}</code>
                                     </div>
                                 ))
                             )}
                         </>
                     )}
+                    {section === 'Usage' && <Usage meters={props.meters} />}
                     {section === 'Security' && (
-                        <>
-                            <div className="status-banner">
-                                <ShieldCheck size={23} />
-                                <div>
-                                    <strong>Administrator MFA required</strong>
-                                    <p>
-                                        Your administrator access is protected
-                                        by server-side role and MFA checks.
-                                    </p>
-                                </div>
-                            </div>
-                            <Link
-                                className="secondary"
-                                href="/settings/security"
-                            >
-                                Manage my password & MFA{' '}
-                                <ChevronRight size={16} />
-                            </Link>
-                            <h2>Administrative activity</h2>
-                            {props.audits.length === 0 ? (
-                                <p className="admin-empty">
-                                    No administrative changes recorded yet.
-                                </p>
-                            ) : (
-                                props.audits.map((audit) => (
-                                    <div
-                                        className="readiness-row"
-                                        key={audit.id}
-                                    >
-                                        <span>
-                                            {audit.action}
-                                            <small>
-                                                Account {audit.target}
-                                            </small>
-                                        </span>
-                                        <time>
-                                            {new Date(
-                                                audit.created_at,
-                                            ).toLocaleString()}
-                                        </time>
-                                    </div>
-                                ))
-                            )}
-                        </>
+                        <SecurityLog
+                            audits={props.audits}
+                            people={props.people}
+                        />
                     )}
                 </main>
             </div>
@@ -490,123 +327,262 @@ export default function Admin(props: Props) {
                     {sectionNavigation}
                 </nav>
             </Sheet>
-            <Sheet
-                open={create}
-                onClose={() => {
-                    setCreate(false);
-                    setPassword('');
-                }}
-                title="Add a person"
-            >
-                <p>They’ll sign in here. No provider account is needed.</p>
-                <form
-                    className="admin-form"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        void createPerson();
-                    }}
-                >
-                    <label>
-                        Full name
-                        <input
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            required
-                            autoComplete="off"
-                        />
-                    </label>
-                    <label>
-                        Mailbox name
-                        <input
-                            value={address}
-                            onChange={(e) =>
-                                setAddress(e.target.value.toLowerCase())
-                            }
-                            required
-                            pattern="[a-z0-9][a-z0-9._-]{0,63}"
-                            placeholder="e.g. sam"
-                        />
-                        <small>
-                            The configured business domain is added on the
-                            server.
-                        </small>
-                    </label>
-                    <label>
-                        Initial password
-                        <input
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                            minLength={8}
-                            autoComplete="new-password"
-                        />
-                        <small>
-                            At least 8 characters. Share securely outside
-                            WebMail.
-                        </small>
-                    </label>
-                    {message && (
-                        <p role="alert" className="error-text">
-                            {message}
-                        </p>
-                    )}
-                    <button className="primary" disabled={busy}>
-                        {busy ? 'Creating…' : 'Create account'}
-                    </button>
-                </form>
-            </Sheet>
-            <Sheet
-                open={!!suspend}
-                onClose={() => setSuspend(null)}
-                title={
-                    suspend?.active
-                        ? 'Suspend this account?'
-                        : 'Reinstate this account?'
-                }
-                side="bottom"
-            >
-                {message && (
-                    <p role="alert" className="error-text">
-                        {message}
-                    </p>
-                )}
-                <p>
-                    {suspend?.name}:{' '}
-                    {suspend?.active
-                        ? 'This revokes their sessions and blocks application access immediately. Edge routing synchronization remains pending.'
-                        : 'This restores application access. Edge routing synchronization remains pending.'}
-                </p>
-                <div className="button-row">
-                    <button
-                        className="secondary"
-                        onClick={() => setSuspend(null)}
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        className="primary"
-                        onClick={() => {
-                            if (!suspend) return;
-                            void api(`/admin/people/${suspend.id}`, 'PATCH', {
-                                active: !suspend.active,
-                            })
-                                .then(() => {
-                                    setSuspend(null);
-                                    router.reload();
-                                })
-                                .catch((e) => setMessage(e.message));
-                        }}
-                    >
-                        {suspend?.active
-                            ? 'Suspend account'
-                            : 'Reinstate account'}
-                    </button>
-                </div>
-            </Sheet>
+            {create && (
+                <AddPerson
+                    domain={props.limits.domain}
+                    onClose={() => setCreate(false)}
+                    onCreated={(text) => setMessage(text)}
+                />
+            )}
         </div>
     );
 }
+
+type CheckState = 'done' | 'todo' | 'attention' | 'practice';
+
+function Home(props: Props & { onAddPerson: () => void }) {
+    const { setup, directory, simulation } = props;
+    const receivingWorks = ['synced', 'simulated'].includes(directory.status);
+    const [publishing, setPublishing] = useState(false);
+    const publish = async () => {
+        setPublishing(true);
+        try {
+            await api('/admin/directory/sync', 'POST', {});
+        } catch {
+            // The reloaded directory status shows the result.
+        } finally {
+            setPublishing(false);
+            router.reload();
+        }
+    };
+    const problems =
+        props.importIncidents.unresolved +
+        props.deliveries.filter((item) => problemStatuses.includes(item.status))
+            .length;
+    const used = props.mailboxes.reduce((sum, box) => sum + box.used_bytes, 0);
+    const checks: {
+        title: string;
+        state: CheckState;
+        detail: string;
+        action?: { label: string; href?: string; onClick?: () => void };
+    }[] = [
+        {
+            title: 'Receiving mail',
+            state:
+                !simulation && !setup.receiving
+                    ? 'todo'
+                    : !receivingWorks
+                      ? 'attention'
+                      : simulation
+                        ? 'practice'
+                        : 'done',
+            detail:
+                !simulation && !setup.receiving
+                    ? `Connect the receiving service so mail sent to @${setup.domain} arrives here.`
+                    : !receivingWorks
+                      ? 'Some addresses aren’t active on the receiving service yet.'
+                      : simulation
+                        ? 'Practice mode: only fictional mail appears.'
+                        : `Working for ${directory.count} ${directory.count === 1 ? 'address' : 'addresses'} at @${setup.domain}.`,
+            action:
+                !simulation && !setup.receiving
+                    ? {
+                          label: 'Set up receiving',
+                          href: sectionHref('Connections'),
+                      }
+                    : !receivingWorks
+                      ? {
+                            label: publishing
+                                ? 'Updating…'
+                                : 'Update addresses',
+                            onClick: () => void publish(),
+                        }
+                      : undefined,
+        },
+        {
+            title: 'Sending mail',
+            state: simulation
+                ? 'practice'
+                : !setup.sending_key
+                  ? 'todo'
+                  : setup.sending_enabled
+                    ? 'done'
+                    : 'attention',
+            detail: simulation
+                ? 'Practice mode: nothing leaves WebMail.'
+                : !setup.sending_key
+                  ? 'Connect Resend so people can send mail.'
+                  : setup.sending_enabled
+                    ? 'On. Each message shows its delivery result.'
+                    : 'Sending is turned off on the server. Ask your technical contact to turn it on.',
+            action:
+                !simulation && !setup.sending_key
+                    ? {
+                          label: 'Set up sending',
+                          href: sectionHref('Connections'),
+                      }
+                    : undefined,
+        },
+        {
+            title: 'People',
+            state: props.people.length > 1 ? 'done' : 'todo',
+            detail: `${props.people.length} of ${props.limits.max_users} people can sign in.`,
+            action: { label: 'Add person', onClick: props.onAddPerson },
+        },
+        {
+            title: 'Problems',
+            state: problems === 0 ? 'done' : 'attention',
+            detail:
+                problems === 0
+                    ? 'Nothing needs attention.'
+                    : `${problems} ${problems === 1 ? 'item needs' : 'items need'} attention.`,
+            action:
+                problems === 0
+                    ? undefined
+                    : { label: 'Review', href: sectionHref('Delivery') },
+        },
+        {
+            title: 'Storage',
+            state:
+                setup.organization_bytes > 0 &&
+                used / setup.organization_bytes >= 0.85
+                    ? 'attention'
+                    : 'done',
+            detail: `${sizeText(used)} of ${sizeText(setup.organization_bytes)} used by all mailboxes.`,
+            action: { label: 'Details', href: sectionHref('Usage') },
+        },
+    ];
+    const next = checks.find(
+        (check) => check.state === 'todo' || check.state === 'attention',
+    );
+    const icon = (state: CheckState) =>
+        state === 'done' ? (
+            <CircleCheck className="check-done" size={22} aria-hidden="true" />
+        ) : state === 'attention' ? (
+            <CircleAlert
+                className="check-attention"
+                size={22}
+                aria-hidden="true"
+            />
+        ) : (
+            <CircleDashed className="check-todo" size={22} aria-hidden="true" />
+        );
+    const stateText: Record<CheckState, string> = {
+        done: 'Done',
+        todo: 'Not set up',
+        attention: 'Needs attention',
+        practice: 'Practice mode',
+    };
+    return (
+        <>
+            {next ? (
+                <div className="admin-next">
+                    <p>
+                        <strong>Next step:</strong> {next.detail}
+                    </p>
+                    {next.action &&
+                        (next.action.href ? (
+                            <Link className="primary" href={next.action.href}>
+                                {next.action.label}
+                            </Link>
+                        ) : (
+                            <button
+                                className="primary"
+                                onClick={next.action.onClick}
+                            >
+                                {next.action.label}
+                            </button>
+                        ))}
+                </div>
+            ) : (
+                <div className="admin-next admin-next-done">
+                    <p>
+                        <strong>Everything is set up.</strong> Mail is arriving
+                        and sending normally.
+                    </p>
+                </div>
+            )}
+            <ul className="setup-checks">
+                {checks.map((check) => (
+                    <li key={check.title} className="setup-check">
+                        {icon(check.state)}
+                        <div>
+                            <strong>{check.title}</strong>
+                            <p>{check.detail}</p>
+                        </div>
+                        <span className="setup-state">
+                            {stateText[check.state]}
+                        </span>
+                        {check.action &&
+                            (check.action.href ? (
+                                <Link
+                                    className="text-button"
+                                    href={check.action.href}
+                                >
+                                    {check.action.label}
+                                </Link>
+                            ) : (
+                                <button
+                                    className="text-button"
+                                    onClick={check.action.onClick}
+                                >
+                                    {check.action.label}
+                                </button>
+                            ))}
+                    </li>
+                ))}
+            </ul>
+            <details className="admin-details">
+                <summary>Technical details</summary>
+                <p>
+                    Incoming mail: Cloudflare Email Routing → WebMail’s
+                    Cloudflare Worker, which keeps each message until WebMail
+                    has saved it. Outgoing mail: Resend. Free tiers only; paid
+                    services and automatic upgrades are off, so availability
+                    depends on each provider’s free capacity.
+                </p>
+            </details>
+        </>
+    );
+}
+
+const meterTitle = (resource: string) =>
+    resource === 'Outgoing email · daily'
+        ? 'Emails sent in the last 24 hours'
+        : resource === 'Outgoing email · monthly'
+          ? 'Emails sent this month'
+          : resource === 'Database footprint'
+            ? 'Mail storage'
+            : resource;
+
+function Usage({ meters }: { meters: Meter[] }) {
+    const main = meters.filter((meter) => meter.status !== 'unavailable');
+    const other = meters.filter((meter) => meter.status === 'unavailable');
+    return (
+        <>
+            <p className="section-intro">
+                Sending pauses at 95% of a limit, so messages already on their
+                way are never cut off. Your drafts are kept.
+            </p>
+            <div className="usage-list">
+                {main.map((meter) => (
+                    <UsageMeter key={meter.resource} meter={meter} />
+                ))}
+            </div>
+            {other.length > 0 && (
+                <details className="admin-details">
+                    <summary>Hosting details</summary>
+                    <p>
+                        WebMail can’t measure these. Check them in each
+                        provider’s dashboard:{' '}
+                        {other.map((meter) => meter.resource).join(', ')}.
+                    </p>
+                </details>
+            )}
+        </>
+    );
+}
+
 export function UsageMeter({ meter }: { meter: Meter }) {
     const percentage =
         meter.used !== null && meter.limit !== null && meter.limit > 0
@@ -614,42 +590,50 @@ export function UsageMeter({ meter }: { meter: Meter }) {
             : null;
     const severity =
         percentage === null
-            ? 'unknown'
+            ? null
             : percentage >= 100
-              ? 'At capacity'
+              ? 'Full'
               : percentage >= 95
-                ? 'Protected headroom'
+                ? 'Sending paused'
                 : percentage >= 85
-                  ? 'Critical warning'
+                  ? 'Almost full'
                   : percentage >= 70
-                    ? 'Approaching limit'
-                    : 'Within configured limit';
+                    ? 'Getting close'
+                    : 'Fine';
+    const amount = (value: number) =>
+        meter.unit === 'bytes' ? sizeText(value) : value.toLocaleString();
+    const unit = meter.unit === 'bytes' ? '' : ' emails';
     return (
         <section className="usage-meter">
             <div className="meter-heading">
                 <div>
-                    <h2>{meter.resource}</h2>
+                    <h2>{meterTitle(meter.resource)}</h2>
                     <p>
-                        {meter.provider} · {meter.scope}
+                        {meter.accuracy === 'provider_reported'
+                            ? `Reported by ${meter.provider}`
+                            : meter.accuracy === 'locally_measured'
+                              ? 'Measured by WebMail'
+                              : 'Not available'}
+                        {meter.status === 'stale' && ' · may be out of date'}
                     </p>
                 </div>
                 <span
                     className={`status-pill ${percentage !== null && percentage >= 70 ? 'warning' : ''}`}
                 >
                     {meter.status === 'stale'
-                        ? 'Stale measurement'
-                        : severity === 'unknown'
-                          ? 'Unavailable'
-                          : severity}
+                        ? 'Out of date'
+                        : (severity ?? 'Not available')}
                 </span>
             </div>
             {percentage !== null ? (
                 <>
                     <div className="meter-values">
                         <strong>
-                            {meter.used}{' '}
+                            {amount(meter.used!)}
                             <span>
-                                / {meter.limit} {meter.unit}
+                                {' '}
+                                of {amount(meter.limit!)}
+                                {unit}
                             </span>
                         </strong>
                         <span>
@@ -662,35 +646,226 @@ export function UsageMeter({ meter }: { meter: Meter }) {
                     <progress
                         value={Math.min(meter.used!, meter.limit!)}
                         max={meter.limit!}
-                        aria-label={`${meter.resource} usage`}
+                        aria-label={`${meterTitle(meter.resource)}`}
                     />
                     <p>
-                        {Math.max(0, meter.limit! - meter.used!)} remaining ·{' '}
-                        {meter.reserved === null
-                            ? 'Reservation total unavailable'
-                            : `${meter.reserved} pending or uncertain (included in local ledger)`}
+                        {amount(Math.max(0, meter.limit! - meter.used!))}
+                        {unit} left
+                        {meter.reserved
+                            ? ` · ${meter.reserved} still being sent`
+                            : ''}
+                        {meter.resets_at
+                            ? ` · resets ${new Date(meter.resets_at).toLocaleString()}`
+                            : ''}
                     </p>
                 </>
             ) : (
-                <p className="unavailable-value">No verified measurement</p>
+                <p className="unavailable-value">
+                    No measurement yet. Unknown isn’t the same as zero.
+                </p>
             )}
-            <div className="meter-meta">
-                <span>
-                    {meter.accuracy.replaceAll('_', ' ')}
-                    {meter.observed_at
-                        ? ` · Observed ${new Date(meter.observed_at).toLocaleString()}`
-                        : ''}
-                </span>
-                {meter.resets_at && (
-                    <span>
-                        Provider reset:{' '}
-                        {new Date(meter.resets_at).toLocaleString()}
-                    </span>
-                )}
-            </div>
-            {meter.last_error && (
+            {meter.unit === 'bytes' && meter.last_error && (
+                <details className="admin-details">
+                    <summary>About this limit</summary>
+                    <p>{meter.last_error}</p>
+                </details>
+            )}
+            {meter.unit !== 'bytes' && meter.last_error && (
                 <p className="field-help">{meter.last_error}</p>
             )}
         </section>
+    );
+}
+
+function SecurityLog({
+    audits,
+    people,
+}: {
+    audits: Props['audits'];
+    people: AdminPerson[];
+}) {
+    const who = (action: string, target: string) =>
+        action.startsWith('user.')
+            ? people.find((person) => String(person.id) === target)?.name
+            : undefined;
+    return (
+        <>
+            <div className="readiness-row">
+                <div>
+                    <strong>2-Step Verification is required here</strong>
+                    <p>
+                        Administration only opens after a password and a code,
+                        or on a device you trusted.
+                    </p>
+                </div>
+                <Link className="secondary" href="/settings/security">
+                    Your security settings
+                </Link>
+            </div>
+            <h2>Recent changes</h2>
+            {audits.length === 0 ? (
+                <p className="admin-empty">No changes yet.</p>
+            ) : (
+                <ul className="audit-list">
+                    {audits.map((audit) => (
+                        <li key={audit.id} className="readiness-row">
+                            <span>
+                                {auditText[audit.action] ?? audit.action}
+                                {who(audit.action, audit.target) && (
+                                    <small>
+                                        {who(audit.action, audit.target)}
+                                    </small>
+                                )}
+                            </span>
+                            <time dateTime={audit.created_at}>
+                                {new Date(audit.created_at).toLocaleString()}
+                            </time>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </>
+    );
+}
+
+function AddPerson({
+    domain,
+    onClose,
+    onCreated,
+}: {
+    domain: string;
+    onClose: () => void;
+    onCreated: (message: string) => void;
+}) {
+    const [name, setName] = useState('');
+    const [address, setAddress] = useState('');
+    const [password, setPassword] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [created, setCreated] = useState<string | null>(null);
+    const [copied, setCopied] = useState(false);
+    const generate = () => {
+        const alphabet =
+            'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        const bytes = crypto.getRandomValues(new Uint8Array(14));
+        setPassword(
+            Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join(
+                '',
+            ),
+        );
+    };
+    const details = `WebMail: ${location.origin}\nEmail: ${address}@${domain}\nPassword: ${password}`;
+    return (
+        <Sheet open onClose={onClose} title="Add a person">
+            {created ? (
+                <div className="admin-form">
+                    <p role="status">
+                        {created} Share these sign-in details privately, for
+                        example in person or by phone.
+                    </p>
+                    <pre className="signin-details">{details}</pre>
+                    <button
+                        className="primary"
+                        onClick={async () => {
+                            await navigator.clipboard.writeText(details);
+                            setCopied(true);
+                        }}
+                    >
+                        <Copy size={16} />
+                        {copied ? 'Copied' : 'Copy sign-in details'}
+                    </button>
+                    <button className="secondary" onClick={onClose}>
+                        Done
+                    </button>
+                </div>
+            ) : (
+                <form
+                    className="admin-form"
+                    onSubmit={async (event) => {
+                        event.preventDefault();
+                        setBusy(true);
+                        setError('');
+                        try {
+                            const result = await api<{ message: string }>(
+                                '/admin/people',
+                                'POST',
+                                { name, address, password },
+                            );
+                            setCreated(result.message);
+                            onCreated(`${name} was added.`);
+                            router.reload();
+                        } catch (cause) {
+                            setError((cause as Error).message);
+                        } finally {
+                            setBusy(false);
+                        }
+                    }}
+                >
+                    <label>
+                        Full name
+                        <input
+                            value={name}
+                            onChange={(event) => setName(event.target.value)}
+                            required
+                            maxLength={80}
+                            autoComplete="off"
+                        />
+                    </label>
+                    <label>
+                        Email address
+                        <span className="address-input">
+                            <input
+                                value={address}
+                                onChange={(event) =>
+                                    setAddress(event.target.value.toLowerCase())
+                                }
+                                required
+                                pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                                maxLength={64}
+                                autoComplete="off"
+                                placeholder="sam"
+                                aria-describedby="new-person-domain"
+                            />
+                            <span id="new-person-domain">@{domain}</span>
+                        </span>
+                    </label>
+                    <label>
+                        First password
+                        <span className="address-input">
+                            <input
+                                value={password}
+                                onChange={(event) =>
+                                    setPassword(event.target.value)
+                                }
+                                required
+                                minLength={8}
+                                maxLength={128}
+                                autoComplete="off"
+                                spellCheck={false}
+                            />
+                            <button
+                                type="button"
+                                className="text-button"
+                                onClick={generate}
+                            >
+                                Generate
+                            </button>
+                        </span>
+                        <small>
+                            8 or more characters. They can change it after
+                            signing in.
+                        </small>
+                    </label>
+                    {error && (
+                        <p role="alert" className="error-text">
+                            {error}
+                        </p>
+                    )}
+                    <button className="primary" disabled={busy}>
+                        {busy ? 'Adding…' : 'Add person'}
+                    </button>
+                </form>
+            )}
+        </Sheet>
     );
 }

@@ -87,7 +87,7 @@ class ProviderTest extends TestCase
         $admin->forceFill(['role' => 'owner'])->save();
         $this->actingAs($admin)->withSession(['webmail.mfa_user' => $admin->id])->postJson('/admin/people', ['name' => 'Fictional Sam', 'address' => 'sam', 'password' => 'a-local-only-password'])->assertCreated();
         $member = User::where('email', 'sam@webmail.test')->firstOrFail();
-        $this->assertDatabaseHas('addresses', ['email' => $member->email, 'directory_status' => 'pending']);
+        $this->assertDatabaseHas('addresses', ['email' => $member->email, 'directory_status' => 'simulated']);
         $this->patchJson('/admin/people/'.$member->id, ['active' => false])->assertOk();
         $this->assertFalse($member->fresh()->active);
         $this->assertDatabaseHas('audit_events', ['action' => 'user.suspended', 'target' => (string) $member->id]);

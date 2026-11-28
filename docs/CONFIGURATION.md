@@ -32,10 +32,10 @@ To use an address such as `you@example.com`, the owner needs that domain and acc
 
 1. Install WebMail and its incoming mail service, or get the two incoming-mail values from your installer.
 2. Add your sending domain in Resend and verify it using the records Resend supplies. [Sending domain instructions](#connect-resend-sending)
-3. Collect the five values below. Open **Administration → Connections**, paste them into their matching fields and select **Save connections**.
+3. Collect the five values below. Open **Administration → Email setup**, paste them into their matching fields and select **Save connections**.
 4. Run **Check Resend usage** and **Check Cloudflare access**. In demo mode these are simulated only.
 5. [Set up delivery updates](#set-up-delivery-updates) so WebMail can learn whether outgoing messages were delivered or failed. This has a separate signing secret that belongs in Cloudflare.
-6. [Add people and mailboxes](#add-people-and-mailboxes), then **Synchronize addresses**.
+6. [Add people and mailboxes](#add-people-and-mailboxes), and check that Administration shows no address warning.
 7. Review and approve the exact domain changes before [activating incoming routing](#activate-incoming-routing). Finally, [test receiving and sending](#verify-delivery-and-limits) using addresses you control.
 
 ## Find your incoming mail service address
@@ -150,7 +150,7 @@ Open each **Where do I find this?** row for instructions while you fill in the f
 
 [![WebMail Administration in Safari with Connections selected in the sidebar, the demo notice and the receiving setup section.](/help/images/webmail-connections-safari.png)](/help/images/webmail-connections-safari.png)
 
-**Find the page:** open **Administration → Connections** in WebMail. The screenshot uses the local demo, so its notice says checks are simulated. Scroll down for the Resend keys and Cloudflare token. Open a field’s help as shown in the close-up below.
+**Find the page:** open **Administration → Email setup** in WebMail. The screenshot uses the local demo, so its notice says checks are simulated. Scroll down for the Resend keys and Cloudflare token. Open a field’s help as shown in the close-up below.
 
 [![WebMail Connections in the fictional local demo, with the incoming mail fields and their help. No real credentials are shown.](/help/images/webmail-connections.png)](/help/images/webmail-connections.png)
 
@@ -160,7 +160,7 @@ These WebMail screenshots show the local demo, not proof of a connected account.
 
 ## Personalize your mail
 
-There is no public registration. The **Forgot password?** option explains administrator-assisted recovery. An active owner can reset a member’s password in Administration → People after confirming their own password. This revokes the member’s sessions and preserves mail and MFA. It is not an email reset-link service. Owners must keep their authenticator recovery codes and deployment recovery material separately.
+There is no public registration. **Forgot password?** sends a code to the account's recovery email (see below). An owner or administrator can also reset a member's password in **Administration → Users**: open the person and enter your own password once. This signs the member out everywhere and keeps their mail and 2-Step Verification. Owners must keep their authenticator recovery codes and deployment recovery material separately.
 
 Open **Quick settings → View all themes** or **Settings → Themes**. Choose WebMail, Ocean, Forest, Terracotta, Plum or Graphite. Then choose **Light**, **Dark** or **System**; System follows your device. Themes save to your account and do not change email content. These are built-in color palettes; photo backgrounds and custom uploads are not provided.
 
@@ -171,7 +171,7 @@ Use **Settings → Security** to change your password and configure two-factor a
 ## Sign in, recover a password and switch accounts
 
 - **Sign in** asks for your email, then your password, then a code from your authenticator app if you turned on 2-Step Verification. Tick **Don't ask again on this device** to skip the code on that browser for 30 days. **Settings → Security → Devices you trust** lists those browsers; remove one you no longer use. Changing or resetting your password removes the others.
-- **Forgot password?** sends a 6-digit code to your **recovery email**, and the code works for 10 minutes. Add the recovery email in **Settings → Security**; use an address outside WebMail, such as your Gmail, and enter the code it receives. An administrator can also set it in **Administration → People**. Without one, ask an administrator to reset your password. Resetting signs out your other devices and still asks for your 2-Step code at the next sign-in. Each code email counts toward the shared daily sending limit.
+- **Forgot password?** sends a 6-digit code to your **recovery email**, and the code works for 10 minutes. Add the recovery email in **Settings → Security**; use an address outside WebMail, such as your Gmail, and enter the code it receives. An administrator can also set it in **Administration → Users**. Without one, ask an administrator to reset your password. Resetting signs out your other devices and still asks for your 2-Step code at the next sign-in. Each code email counts toward the shared daily sending limit.
 - **Add another account** in the account menu signs you in to a second WebMail account in the same browser. Switch between them from the same menu. **Sign out of all accounts** signs every one of them out. Other open tabs show a notice and keep their unsent text until you reload them.
 
 ## Run the local demo
@@ -265,7 +265,7 @@ Do not rerun the schema against an existing spool. Fresh schemas already contain
 
 The Worker’s `SYNC_TIMEOUT_SECONDS=120` bounds a real backlog wake. The 15-minute trigger acts on pending work; it is not an artificial keep-alive. `ACK_RETENTION_SECONDS=86400` retains acknowledged payloads for one day; unimported accepted payloads are not purged by that retention setting. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
-5. Leave existing incoming mail routing in place. Complete Connections and create users/mailboxes below, then run **Synchronize addresses** and confirm success. A new Worker has an empty recipient directory and rejects unknown recipients. Do not activate incoming routing until the intended addresses are synchronized.
+5. Leave existing incoming mail routing in place. Complete Email setup and add users and mailboxes below; WebMail publishes their addresses automatically. A new Worker has an empty recipient directory and rejects unknown recipients. Do not activate incoming routing until the intended addresses are synchronized.
 6. After that confirmation, complete “Activate incoming routing” below. Keep the existing receiving service available through the cutover and controlled delivery checks.
 
 ## Connect Resend sending
@@ -290,7 +290,7 @@ Use the original `whsec_` value, not the sending API key. The Worker verifies si
 
 ## Save connections in WebMail
 
-Sign in as the **owner with TOTP**, open **Administration → Connections**, and confirm your password when asked. Ordinary members and administrators who are not the owner cannot change provider secrets.
+Sign in as the **owner with TOTP**, open **Administration → Email setup**, and confirm your password when asked. Ordinary members and administrators who are not the owner cannot change provider secrets.
 
 | Field in WebMail              | Supply this value                                                     |
 | ----------------------------- | --------------------------------------------------------------------- |
@@ -306,15 +306,15 @@ For an initial environment-based setup, equivalent keys are `RESEND_SENDING_KEY`
 
 ## Add people and mailboxes
 
-1. In **Administration → People**, create a member using a local address name and a strong initial password. The configured domain is added automatically. Share the password through your organization’s private channel; no invitation email is sent automatically.
-2. Check **Mailboxes**. Person creation provisions their personal mailbox. Create additional shared mailboxes when needed; add explicit memberships and decide whether each person may send. Being an administrator does not automatically grant access to private mail.
-3. Add aliases in the mailbox controls and ensure their domain matches the configured domain. A login identity, mailbox membership and an authorized sender address are different permissions.
-4. Use **Synchronize addresses** in Administration to publish the directory to the Worker. Confirm success after adding or disabling addresses and after membership/suspension changes that affect receiving. Local suspension immediately blocks sign-in; edge routing still requires synchronization.
+1. In **Administration → Users**, select **Add person**. Enter their name, the part of the address before `@` and a first password (**Generate** makes one). Then use **Copy sign-in details** and share them privately; no invitation email is sent. Each person gets their own mailbox.
+2. Select a person to change their storage limit, add extra addresses, reset their password, set their recovery email, sign them out everywhere, or suspend them. Being an administrator does not give access to anyone else's mail.
+3. Use **Administration → Shared mailboxes** for addresses such as `support@`. Choose who can read them and who can also send from them.
+4. WebMail updates the receiving service automatically after each change. If that fails, a banner says **Some addresses can't receive mail yet** with an **Update now** button. Suspension blocks sign-in immediately.
 5. Have the member sign in and change the supplied password. Confirm the right mailbox and From addresses appear before using it for real mail.
 
 ## Activate incoming routing
 
-Only continue after **Save connections**, mailbox creation and **Synchronize addresses** have succeeded. Confirm that every address being moved is in the directory; an empty or stale directory can reject mail even when DNS is correct.
+Only continue after **Save connections** and mailbox creation have succeeded, and Administration shows no **Some addresses can't receive mail yet** banner. Confirm that every address being moved is in the directory; an empty or stale directory can reject mail even when DNS is correct.
 
 Open Cloudflare’s Email Routing for the receiving domain. Review the proposed MX/TXT changes against existing DNS, keep unrelated records, and approve the exact diff before applying it. Changing MX can redirect existing mail. Activate the route to this Email Worker for the intended addresses, or a reviewed catch-all; the Worker accepts only recipients in its synchronized directory. Do not also enable Resend inbound routing for the same root domain. Cloudflare now groups these controls under **Email Service → Route emails** in its documentation. [Cloudflare routing setup](https://developers.cloudflare.com/email-service/get-started/route-emails/)
 
@@ -324,9 +324,9 @@ Keep the previous receiving service available until DNS propagation and controll
 
 Use a mailbox and external recipient you control. Ask the owner to authorize the live test. First verify a small incoming message reaches D1, imports into PostgreSQL, displays in the intended mailbox and preserves its original MIME. Repeat while the application host is unavailable, then confirm the accepted message imports after recovery. Inspect actual Free Worker CPU usage; a local wall-time test is not a provider CPU measurement.
 
-For an outbound test, the owner enables `EXTERNAL_SENDING_ENABLED=true`, deploys the setting, and sends one small message. Confirm provider acceptance, a signed delivery event, and receipt at the controlled destination separately. Inspect **Administration → Delivery** for send and import incidents. A timeout marked **Uncertain** must be reconciled with provider evidence before sending again. A queued attempt that never contacted the provider may offer **Resume queued send**. [Sending recovery](DELIVERY_RECOVERY.md), [incoming recovery](IMPORT_RECOVERY.md)
+For an outbound test, the owner enables `EXTERNAL_SENDING_ENABLED=true`, deploys the setting, and sends one small message. Confirm provider acceptance, a signed delivery event, and receipt at the controlled destination separately. Check **Administration → Mail activity** for sent mail and incoming problems. A timeout marked **Uncertain** must be reconciled with provider evidence before sending again. A queued attempt that never contacted the provider may offer **Resume queued send**. [Sending recovery](DELIVERY_RECOVERY.md), [incoming recovery](IMPORT_RECOVERY.md)
 
-Current application guards include 100 recipient deliveries/day and 3,000/month shared across the organization; environment values may lower these caps. Mailboxes default to 25 MiB. The organization has a 350 MiB logical budget and a database stop threshold of at most 750 MiB. These are application limits, not proof of remaining provider allowance. The **Usage** view distinguishes measured, reported, estimated, stale and unavailable values.
+Current application guards include 100 recipient deliveries/day and 3,000/month shared across the organization; environment values may lower these caps. Mailboxes default to 25 MiB. The organization has a 350 MiB logical budget and a database stop threshold of at most 750 MiB. These are application limits, not proof of remaining provider allowance. The **Storage & limits** view distinguishes measured, reported, estimated, stale and unavailable values.
 
 Attachments allow up to 10 files totaling 128 KiB of raw data, with PDF, PNG, JPEG, GIF and plain text supported. The complete MIME message must fit 256 KiB, including encoding and headers. No R2 attachment storage is used. Keep external sending disabled whenever verification or quota evidence is incomplete.
 

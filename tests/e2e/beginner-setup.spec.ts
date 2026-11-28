@@ -17,10 +17,10 @@ test('beginner connections explain each field and keep typed values when opening
     await expect(page).toHaveURL(/\/mail/);
     await page.goto('/admin/connection-settings');
     if (page.url().includes('confirm-password')) {
-        await page.getByLabel('Password', { exact: true }).fill('password');
         await page
-            .getByRole('button', { name: 'Confirm password', exact: true })
-            .click();
+            .getByLabel('Enter your password', { exact: true })
+            .fill('password');
+        await page.getByRole('button', { name: 'Next', exact: true }).click();
     }
     await expect(
         page.getByText('Demo mode — no real email', { exact: true }),
@@ -61,7 +61,7 @@ test('beginner connections explain each field and keep typed values when opening
     for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: 960 });
         await page
-            .getByRole('heading', { name: 'Connections', exact: true })
+            .getByRole('heading', { name: 'Email setup', exact: true })
             .scrollIntoViewIfNeeded();
         expect(
             await page.evaluate(

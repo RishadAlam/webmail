@@ -1,9 +1,10 @@
-import { Form, Head } from '@inertiajs/react';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
+import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import {
+    AuthActions,
+    AuthCard,
+    AuthField,
+} from '@/components/webmail/auth-card';
 import { store } from '@/routes/password/confirm';
 /* @chisel-passkeys */
 import {
@@ -14,9 +15,16 @@ import PasskeyVerify from '@/components/passkey-verify';
 /* @end-chisel-passkeys */
 
 export default function ConfirmPassword() {
+    const [show, setShow] = useState(false);
+    const email = (usePage().props.auth as { user?: { email: string } }).user
+        ?.email;
     return (
-        <>
-            <Head title="Confirm password" />
+        <AuthCard
+            title="Verify it’s you"
+            account={email}
+            description="To continue, first confirm your password."
+        >
+            <Head title="Verify it’s you" />
 
             {/* @chisel-passkeys */}
             <PasskeyVerify
@@ -32,39 +40,39 @@ export default function ConfirmPassword() {
 
             <Form {...store.form()} resetOnSuccess={['password']}>
                 {({ processing, errors }) => (
-                    <div className="space-y-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
-                            <PasswordInput
-                                id="password"
-                                name="password"
-                                placeholder="Password"
-                                autoComplete="current-password"
-                                autoFocus
+                    <>
+                        <input
+                            type="email"
+                            name="username"
+                            value={email ?? ''}
+                            autoComplete="username"
+                            readOnly
+                            hidden
+                        />
+                        <AuthField
+                            id="password"
+                            name="password"
+                            label="Enter your password"
+                            type={show ? 'text' : 'password'}
+                            autoComplete="current-password"
+                            autoFocus
+                            required
+                            error={errors.password}
+                        />
+                        <label className="signin-check">
+                            <input
+                                type="checkbox"
+                                checked={show}
+                                onChange={(event) =>
+                                    setShow(event.target.checked)
+                                }
                             />
-
-                            <InputError message={errors.password} />
-                        </div>
-
-                        <div className="flex items-center">
-                            <Button
-                                className="w-full"
-                                disabled={processing}
-                                data-test="confirm-password-button"
-                            >
-                                {processing && <Spinner />}
-                                Confirm password
-                            </Button>
-                        </div>
-                    </div>
+                            Show password
+                        </label>
+                        <AuthActions processing={processing} />
+                    </>
                 )}
             </Form>
-        </>
+        </AuthCard>
     );
 }
-
-ConfirmPassword.layout = {
-    title: 'Confirm password',
-    description:
-        'This is a secure area of the application. Please confirm your password before continuing.',
-};

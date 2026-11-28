@@ -457,28 +457,41 @@ test('mobile owner can create and suspend a local account, usage is honest', asy
     await page
         .getByRole('link', { name: 'Administration', exact: true })
         .click();
-    await page.getByRole('button', { name: /Change section/ }).click();
-    await page.getByRole('button', { name: 'People', exact: true }).click();
+    await page.getByRole('button', { name: /Choose another section/ }).click();
+    await page.getByRole('link', { name: 'Users', exact: true }).click();
     await page.getByRole('button', { name: 'Add person' }).click();
-    await page.getByLabel('Full name').fill('Fictional Robin');
-    await page.getByLabel('Mailbox name').fill('robin');
-    await page.getByLabel('Initial password').fill('fictional-robin-password');
-    await page.getByRole('button', { name: 'Create account' }).click();
-    await expect(
-        page.getByText(/User created. Receiving is pending/),
-    ).toBeVisible();
+    const addPerson = page.getByRole('dialog', { name: 'Add a person' });
+    await addPerson.getByLabel('Full name').fill('Fictional Robin');
+    await addPerson.getByLabel('Email address').fill('robin');
+    await addPerson
+        .getByLabel('First password')
+        .fill('fictional-robin-password');
+    await addPerson.getByRole('button', { name: 'Add person' }).click();
+    await expect(addPerson.getByText(/Person added/)).toBeVisible();
+    await expect(addPerson.locator('.signin-details')).toContainText(
+        'robin@webmail.test',
+    );
+    await addPerson.getByRole('button', { name: 'Done' }).click();
     const person = page
-        .locator('.person-row')
+        .locator('.user-row')
         .filter({ hasText: 'Fictional Robin' });
-    await person.getByRole('button', { name: 'Suspend', exact: true }).click();
-    await page
-        .getByRole('button', { name: 'Suspend account', exact: true })
+    await person.click();
+    const sheet = page.getByRole('dialog', { name: 'Fictional Robin' });
+    await sheet.getByRole('button', { name: 'Suspend…' }).click();
+    await sheet
+        .getByRole('button', { name: 'Suspend Fictional Robin', exact: true })
         .click();
-    await expect(person.getByText('Suspended', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /Change section/ }).click();
-    await page.getByRole('button', { name: 'Usage', exact: true }).click();
     await expect(
-        page.getByText('Unavailable', { exact: true }).first(),
+        sheet.getByText('Fictional Robin is suspended.'),
+    ).toBeVisible();
+    await sheet.getByRole('button', { name: /^Close/ }).click();
+    await expect(person.getByText('Suspended', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Choose another section/ }).click();
+    await page
+        .getByRole('link', { name: 'Storage & limits', exact: true })
+        .click();
+    await expect(
+        page.getByRole('heading', { name: 'Emails sent this month' }),
     ).toBeVisible();
     expect(
         await page.evaluate(

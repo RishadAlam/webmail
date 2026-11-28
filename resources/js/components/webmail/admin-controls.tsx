@@ -1,6 +1,5 @@
 import { Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import { Plus, RefreshCw, Settings2 } from 'lucide-react';
 import { Sheet } from '@/components/webmail/ui';
 import { api, byteText, type Mailbox } from '@/lib/mail';
 
@@ -46,74 +45,7 @@ export type DirectoryState = {
     simulation: boolean;
 };
 
-export function DirectoryControl({ directory }: { directory: DirectoryState }) {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    return (
-        <section
-            className="directory-control"
-            aria-labelledby="directory-title"
-        >
-            <div className="readiness-row">
-                <div>
-                    <h2 id="directory-title">Receiving directory</h2>
-                    <p>
-                        {directory.count}{' '}
-                        {directory.count === 1 ? 'address' : 'addresses'} ·
-                        revision {directory.revision} ·{' '}
-                        {directory.status === 'simulated'
-                            ? 'Simulated locally'
-                            : directory.status === 'synced'
-                              ? 'Acknowledged by Worker'
-                              : directory.status === 'failed'
-                                ? 'Sync failed'
-                                : 'Changes pending'}
-                    </p>
-                    {directory.last_synced_at && (
-                        <small>
-                            Last acknowledgment:{' '}
-                            {new Date(
-                                directory.last_synced_at,
-                            ).toLocaleString()}
-                        </small>
-                    )}
-                </div>
-                <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={async () => {
-                        setBusy(true);
-                        setError('');
-                        try {
-                            await api('/admin/directory/sync', 'POST', {});
-                            router.reload();
-                        } catch (cause) {
-                            setError((cause as Error).message);
-                            router.reload();
-                        } finally {
-                            setBusy(false);
-                        }
-                    }}
-                >
-                    <RefreshCw size={17} />
-                    {busy ? 'Synchronizing…' : 'Synchronize addresses'}
-                </button>
-            </div>
-            <p className="field-help">
-                {directory.simulation
-                    ? 'Local simulation only. No Cloudflare directory has been updated.'
-                    : 'Publishes enabled addresses to the configured Worker. This does not change DNS or routing.'}
-            </p>
-            {(error || directory.last_error) && (
-                <p className="error-text" role="alert">
-                    {error || directory.last_error}
-                </p>
-            )}
-        </section>
-    );
-}
-
-function OwnMailbox({
+export function OwnMailbox({
     person,
     limits,
 }: {
@@ -161,128 +93,7 @@ function OwnMailbox({
     );
 }
 
-export function MailboxAdministration({
-    boxes,
-    people,
-    addresses,
-    limits,
-    directory,
-    actor,
-}: {
-    boxes: AdminMailbox[];
-    people: AdminPerson[];
-    addresses: AdminAddress[];
-    limits: AdminLimits;
-    directory: DirectoryState;
-    actor: number;
-}) {
-    const [selected, setSelected] = useState<number | null>(null);
-    const [creating, setCreating] = useState(false);
-    const box = boxes.find((item) => item.id === selected);
-    const me = people.find((person) => person.id === actor);
-    const needsOwnMailbox =
-        me !== undefined &&
-        me.email.toLowerCase().endsWith(`@${limits.domain.toLowerCase()}`) &&
-        !boxes.some((item) =>
-            item.members.some((member) => member.id === actor),
-        ) &&
-        boxes.length < limits.max_mailboxes;
-    return (
-        <>
-            {needsOwnMailbox && <OwnMailbox person={me} limits={limits} />}
-            <div className="section-actions">
-                <p>
-                    Account administration does not grant access to another
-                    person’s mail.
-                </p>
-                <button
-                    className="secondary"
-                    onClick={() => setCreating(true)}
-                    disabled={boxes.length >= limits.max_mailboxes}
-                >
-                    <Plus size={17} />
-                    Add mailbox
-                </button>
-            </div>
-            {boxes.map((box) => (
-                <div className="mailbox-admin-row" key={box.id}>
-                    <div>
-                        <strong>{box.name}</strong>
-                        <p>{box.email}</p>
-                        <small>
-                            {box.members.length}{' '}
-                            {box.members.length === 1 ? 'member' : 'members'}
-                        </small>
-                    </div>
-                    <span>
-                        {byteText(box.used_bytes)} / {byteText(box.quota_bytes)}
-                    </span>
-                    <progress
-                        value={box.used_bytes}
-                        max={box.quota_bytes}
-                        aria-label={`${box.name} storage`}
-                    />
-                    <button
-                        className="secondary"
-                        onClick={() => setSelected(box.id)}
-                        aria-label={`Manage ${box.name}`}
-                    >
-                        <Settings2 size={17} />
-                        Manage
-                    </button>
-                </div>
-            ))}
-            <DirectoryControl directory={directory} />
-            <h2>Receiving addresses</h2>
-            {addresses.map((address) => (
-                <div className="readiness-row" key={address.id}>
-                    <span className="break-anywhere">{address.email}</span>
-                    <span className="status-pill">
-                        {!address.enabled
-                            ? 'Disabled'
-                            : !address.active
-                              ? 'No active members'
-                              : address.directory_status === 'synced'
-                                ? 'Synchronized'
-                                : address.directory_status === 'simulated' ||
-                                    address.directory_status === 'local_only'
-                                  ? 'Local simulation'
-                                  : address.directory_status === 'failed'
-                                    ? 'Sync failed'
-                                    : 'Sync pending'}
-                    </span>
-                </div>
-            ))}
-            {box && (
-                <MailboxEditor
-                    key={box.id}
-                    box={box}
-                    addresses={addresses.filter(
-                        (address) => address.mailbox_id === box.id,
-                    )}
-                    people={people}
-                    actor={actor}
-                    limits={limits}
-                    onClose={() => setSelected(null)}
-                />
-            )}
-            {creating && (
-                <NewMailbox
-                    people={people.filter(
-                        (person) =>
-                            person.role === 'member' &&
-                            person.active &&
-                            person.id !== actor,
-                    )}
-                    limits={limits}
-                    onClose={() => setCreating(false)}
-                />
-            )}
-        </>
-    );
-}
-
-function MailboxEditor({
+export function MailboxEditor({
     box,
     addresses,
     people,
@@ -322,7 +133,7 @@ function MailboxEditor({
         }
     };
     return (
-        <Sheet open onClose={onClose} title={`Manage ${box.name}`}>
+        <Sheet open onClose={onClose} title={box.name}>
             <p className="break-anywhere">{box.email}</p>
             {(message || busy) && (
                 <p role="status" className="notice">
@@ -337,13 +148,13 @@ function MailboxEditor({
                         `/admin/mailboxes/${box.id}/quota`,
                         'PATCH',
                         { quota_bytes: Math.round(Number(quota) * 1048576) },
-                        'Storage allocation saved.',
+                        'Storage limit saved.',
                     );
                 }}
             >
-                <h3>Storage allocation</h3>
+                <h3>Storage limit</h3>
                 <label>
-                    Mailbox limit (MiB)
+                    Limit in MB
                     <input
                         type="number"
                         min={limits.min_mailbox_bytes / 1048576}
@@ -355,19 +166,18 @@ function MailboxEditor({
                     />
                 </label>
                 <p className="field-help">
-                    Currently using {byteText(box.used_bytes)}. Limits cannot be
-                    reduced below stored content or exceed the strict-free
-                    application cap.
+                    Using {byteText(box.used_bytes)} now. The limit can’t go
+                    below what’s already stored.
                 </p>
                 <button className="secondary" disabled={busy}>
-                    Save allocation
+                    Save limit
                 </button>
             </form>
             <section className="admin-subsection">
-                <h3>Mailbox members</h3>
+                <h3>Who can use this mailbox</h3>
                 <p className="field-help">
-                    Reading and sending permissions are separate. Administrator
-                    accounts cannot grant themselves mailbox access here.
+                    Reading and sending are separate. Administrators can’t give
+                    themselves access to someone else’s mail.
                 </p>
                 {people.map((person) => {
                     const membership = box.members.find(
@@ -396,7 +206,7 @@ function MailboxEditor({
                                                     membership?.can_send ??
                                                     false,
                                             },
-                                            'Membership saved. Synchronize the receiving directory if its status is pending.',
+                                            'Access saved.',
                                         )
                                     }
                                 />
@@ -417,7 +227,7 @@ function MailboxEditor({
                                                 present: true,
                                                 can_send: event.target.checked,
                                             },
-                                            'Sender permission saved.',
+                                            'Sending permission saved.',
                                         )
                                     }
                                 />
@@ -425,7 +235,7 @@ function MailboxEditor({
                             </label>
                             {protectedAccount && membership && (
                                 <small>
-                                    Protected administrator membership
+                                    Administrator access can’t be changed here
                                 </small>
                             )}
                         </div>
@@ -433,7 +243,7 @@ function MailboxEditor({
                 })}
             </section>
             <section className="admin-subsection">
-                <h3>Aliases</h3>
+                <h3>Extra addresses</h3>
                 {addresses.map((address) => (
                     <label className="alias-toggle" key={address.id}>
                         <input
@@ -445,14 +255,14 @@ function MailboxEditor({
                                     `/admin/mailboxes/${box.id}/aliases/${address.id}`,
                                     'PATCH',
                                     { active: event.target.checked },
-                                    'Alias updated. Synchronize addresses to publish the change.',
+                                    'Address updated.',
                                 )
                             }
                         />
                         <span>
                             {address.email}
                             {address.email === box.email && (
-                                <small>Primary address</small>
+                                <small>Main address</small>
                             )}
                         </span>
                     </label>
@@ -466,14 +276,14 @@ function MailboxEditor({
                                 `/admin/mailboxes/${box.id}/aliases`,
                                 'POST',
                                 { address: alias },
-                                'Alias added. Synchronize addresses to enable receiving.',
+                                'Address added. It can receive mail now.',
                             )
                         )
                             setAlias('');
                     }}
                 >
                     <label>
-                        New alias
+                        Add another address
                         <input
                             value={alias}
                             onChange={(event) =>
@@ -487,7 +297,7 @@ function MailboxEditor({
                         <small>@{limits.domain}</small>
                     </label>
                     <button className="secondary" disabled={busy}>
-                        Add alias
+                        Add address
                     </button>
                 </form>
             </section>
@@ -495,7 +305,7 @@ function MailboxEditor({
     );
 }
 
-function NewMailbox({
+export function NewMailbox({
     people,
     limits,
     onClose,
@@ -507,10 +317,10 @@ function NewMailbox({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     return (
-        <Sheet open onClose={onClose} title="Add a mailbox">
+        <Sheet open onClose={onClose} title="Add a shared mailbox">
             <p>
-                Create a mailbox for an existing member. Additional members can
-                be assigned afterward.
+                Pick a name and address, and the first person who can use it.
+                You can add more people afterwards.
             </p>
             <form
                 className="admin-form"
@@ -557,14 +367,14 @@ function NewMailbox({
                     <small>@{limits.domain}</small>
                 </label>
                 <label>
-                    Initial member
+                    First person
                     <select
                         name="user_id"
                         required
                         defaultValue={people[0]?.id ?? ''}
                     >
                         <option value="" disabled>
-                            Select a member
+                            Choose a person
                         </option>
                         {people.map((person) => (
                             <option key={person.id} value={person.id}>
@@ -575,10 +385,10 @@ function NewMailbox({
                 </label>
                 <label className="check-label">
                     <input name="can_send" type="checkbox" defaultChecked />
-                    Allow this member to send
+                    They can also send from this address
                 </label>
                 <label>
-                    Storage limit (MiB)
+                    Storage limit in MB
                     <input
                         name="quota"
                         type="number"
@@ -594,204 +404,15 @@ function NewMailbox({
                     </p>
                 )}
                 <button className="primary" disabled={busy || !people.length}>
-                    {busy ? 'Creating…' : 'Create mailbox'}
+                    {busy ? 'Adding…' : 'Add shared mailbox'}
                 </button>
                 {!people.length && (
                     <p className="field-help">
-                        Create an active member in People first.
+                        Add a person under Users first.
                     </p>
                 )}
             </form>
         </Sheet>
-    );
-}
-
-export function PersonAccess({ person }: { person: AdminPerson }) {
-    const [open, setOpen] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [message, setMessage] = useState('');
-    return (
-        <>
-            <button
-                className="text-button"
-                onClick={() => {
-                    setOpen(true);
-                    setMessage('');
-                }}
-            >
-                Manage access
-            </button>
-            <Sheet
-                open={open}
-                onClose={() => setOpen(false)}
-                title={`Access for ${person.name}`}
-            >
-                <p className="break-anywhere">{person.email}</p>
-                {message && (
-                    <p className="notice" role="status">
-                        {message}
-                    </p>
-                )}
-                <section className="admin-subsection">
-                    <h3>Active sessions</h3>
-                    <p>
-                        Sign this person out on all devices. Their mailbox and
-                        drafts are retained.
-                    </p>
-                    <button
-                        className="secondary"
-                        disabled={busy}
-                        onClick={async () => {
-                            setBusy(true);
-                            setMessage('');
-                            try {
-                                await api(
-                                    `/admin/people/${person.id}/revoke-sessions`,
-                                    'POST',
-                                    {},
-                                );
-                                setMessage(
-                                    'All sessions revoked. The person can sign in again with their existing credentials.',
-                                );
-                                router.reload();
-                            } catch (cause) {
-                                setMessage((cause as Error).message);
-                            } finally {
-                                setBusy(false);
-                            }
-                        }}
-                    >
-                        Revoke all sessions
-                    </button>
-                </section>
-                <form
-                    className="admin-form admin-subsection"
-                    onSubmit={async (event) => {
-                        event.preventDefault();
-                        const form = event.currentTarget;
-                        const data = new FormData(form);
-                        setBusy(true);
-                        setMessage('');
-                        try {
-                            const result = await api<{ message: string }>(
-                                `/admin/people/${person.id}/recovery-email`,
-                                'PUT',
-                                {
-                                    email: data.get('recovery_email'),
-                                    current_password:
-                                        data.get('current_password'),
-                                },
-                            );
-                            form.reset();
-                            setMessage(result.message);
-                            router.reload();
-                        } catch (cause) {
-                            setMessage((cause as Error).message);
-                        } finally {
-                            setBusy(false);
-                        }
-                    }}
-                >
-                    <h3>Recovery email</h3>
-                    <p>
-                        {person.recovery_email_verified_at
-                            ? 'Set. Forgot password sends a code there. Enter a new address to replace it.'
-                            : 'Not set. Without one, this person needs you to reset a forgotten password.'}
-                    </p>
-                    <label>
-                        Personal email address, such as their Gmail
-                        <input
-                            name="recovery_email"
-                            type="email"
-                            autoComplete="off"
-                            maxLength={254}
-                            required
-                        />
-                    </label>
-                    <label>
-                        Your administrator password
-                        <input
-                            name="current_password"
-                            type="password"
-                            autoComplete="current-password"
-                            required
-                        />
-                    </label>
-                    <button className="secondary" disabled={busy}>
-                        Save recovery email
-                    </button>
-                </form>
-                <form
-                    className="admin-form admin-subsection"
-                    onSubmit={async (event) => {
-                        event.preventDefault();
-                        const form = event.currentTarget;
-                        const data = new FormData(form);
-                        setBusy(true);
-                        setMessage('');
-                        try {
-                            await api(
-                                `/admin/people/${person.id}/password`,
-                                'PUT',
-                                {
-                                    current_password:
-                                        data.get('current_password'),
-                                    password: data.get('password'),
-                                    password_confirmation: data.get(
-                                        'password_confirmation',
-                                    ),
-                                },
-                            );
-                            form.reset();
-                            setMessage(
-                                'Password reset and sessions revoked. Share the new password securely. Existing two-factor authentication remains required.',
-                            );
-                            router.reload();
-                        } catch (cause) {
-                            setMessage((cause as Error).message);
-                        } finally {
-                            setBusy(false);
-                        }
-                    }}
-                >
-                    <h3>Reset password</h3>
-                    <label>
-                        Your administrator password
-                        <input
-                            name="current_password"
-                            type="password"
-                            autoComplete="current-password"
-                            required
-                        />
-                    </label>
-                    <label>
-                        New password for {person.name}
-                        <input
-                            name="password"
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={8}
-                            maxLength={128}
-                            required
-                        />
-                    </label>
-                    <label>
-                        Confirm new password
-                        <input
-                            name="password_confirmation"
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={8}
-                            maxLength={128}
-                            required
-                        />
-                    </label>
-                    <button className="primary" disabled={busy}>
-                        {busy ? 'Saving…' : 'Reset password'}
-                    </button>
-                </form>
-            </Sheet>
-        </>
     );
 }
 

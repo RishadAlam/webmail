@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -82,7 +83,7 @@ class AdminMailboxTest extends TestCase
         $this->postJson('/admin/mailboxes/'.$box->id.'/aliases', ['address' => '*'])->assertUnprocessable();
         $this->postJson('/admin/mailboxes/'.$box->id.'/aliases', ['address' => 'team'])->assertCreated();
         $alias = Address::where('email', 'team@webmail.test')->firstOrFail();
-        $this->assertSame('pending', $alias->directory_status);
+        $this->assertSame('simulated', $alias->directory_status);
         $this->postJson('/admin/mailboxes/'.$other->id.'/aliases', ['address' => 'team'])->assertUnprocessable();
         $this->patchJson('/admin/mailboxes/'.$other->id.'/aliases/'.$alias->id, ['active' => false])->assertNotFound();
         $this->assertTrue($alias->fresh()->active);
@@ -191,9 +192,20 @@ class AdminMailboxTest extends TestCase
         $box = Mailbox::where('email', 'owner@webmail.test')->firstOrFail();
         $this->assertTrue($owner->can('send', $box));
         $this->assertFalse($owner->can('view', $memberBox));
-        $this->assertDatabaseHas('addresses', ['mailbox_id' => $box->id, 'email' => 'owner@webmail.test', 'directory_status' => 'pending']);
+        $this->assertDatabaseHas('addresses', ['mailbox_id' => $box->id, 'email' => 'owner@webmail.test', 'directory_status' => 'simulated']);
         $this->postJson('/admin/mailboxes', [...$payload, 'name' => 'Second'])->assertUnprocessable();
         $this->assertDatabaseCount('mailboxes', 2);
+    }
+
+    public function test_a_failed_automatic_address_publish_keeps_the_new_person(): void
+    {
+        config(['webmail.provider' => 'resend', 'webmail.worker_url' => null, 'webmail.worker_secret' => null]);
+        Http::preventStrayRequests();
+        $this->owner();
+        $this->postJson('/admin/people', ['name' => 'Fictional Ana', 'address' => 'ana', 'password' => 'eightchr'])
+            ->assertCreated()->assertJsonPath('directory.status', 'failed');
+        $this->assertDatabaseHas('users', ['email' => 'ana@webmail.test']);
+        $this->assertDatabaseHas('addresses', ['email' => 'ana@webmail.test']);
     }
 
     public function test_session_revocation_and_password_reset_preserve_mail_and_require_the_admin_current_password(): void
