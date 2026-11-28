@@ -43,7 +43,7 @@ export default defineConfig({
             DB_HOST: '127.0.0.1',
             DB_PORT: '3306',
             DB_USERNAME: 'root',
-            DB_PASSWORD: '',
+            DB_PASSWORD: process.env.WEBMAIL_E2E_DB_PASSWORD ?? '',
             DB_URL: '',
             WEBMAIL_PROVIDER: 'mock',
             WEBMAIL_DAILY_LIMIT: '2',

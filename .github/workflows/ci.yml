@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 25
     env:
       WEBMAIL_PROVIDER: mock
+      WEBMAIL_E2E_DB_PASSWORD: local-development-only
       EXTERNAL_SENDING_ENABLED: 'false'
       WRANGLER_SEND_METRICS: 'false'
     services:
