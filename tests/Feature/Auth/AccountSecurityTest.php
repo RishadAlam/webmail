@@ -242,4 +242,17 @@ class AccountSecurityTest extends TestCase
         $this->assertSame('sent', $codes->issue($member, 'reset', 'member.personal@example.net'));
         $this->assertSame(true, $codes->consume($member, 'reset', $this->lastCode()));
     }
+
+    public function test_code_emails_per_account_are_capped_without_an_error_page(): void
+    {
+        $member = User::factory()->create(['email' => 'member@webmail.test']);
+        $member->forceFill(['recovery_email' => 'member.personal@example.net', 'recovery_email_verified_at' => now()])->save();
+        for ($i = 0; $i < AccountCodes::HOURLY_CODES + 2; $i++) {
+            $this->post('/forgot-password', ['email' => $member->email])->assertRedirect('/forgot-password/code');
+            $this->travel(301)->seconds();
+            $this->app['auth']->forgetGuards();
+            $this->flushSession();
+        }
+        $this->assertCount(AccountCodes::HOURLY_CODES, $this->sent);
+    }
 }

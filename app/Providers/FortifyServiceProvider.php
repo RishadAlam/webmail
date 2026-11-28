@@ -118,7 +118,6 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('password-recovery', fn (Request $request) => [
             Limit::perMinutes(15, 3)->by('recover|'.Str::lower((string) $request->input('email')).'|'.$request->ip()),
             Limit::perHour(10)->by('recover|'.$request->ip()),
-            Limit::perHour(5)->by('recover-account|'.Str::lower((string) $request->input('email'))),
         ]);
 
         RateLimiter::for('login', function (Request $request) {

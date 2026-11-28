@@ -16,6 +16,8 @@ class AccountCodes
 
     public const HOURLY_FAILURES = 10;
 
+    public const HOURLY_CODES = 5;
+
     public function __construct(private SystemMailer $mailer) {}
 
     /** @return 'sent'|'wait'|'unavailable' */
@@ -28,6 +30,11 @@ class AccountCodes
         if ($existing && now()->subSeconds(self::RESEND_SECONDS)->lt($existing->updated_at)) {
             return 'wait';
         }
+        $issued = 'account-code-issues:'.$user->id.':'.$purpose;
+        if (RateLimiter::tooManyAttempts($issued, self::HOURLY_CODES)) {
+            return 'wait';
+        }
+        RateLimiter::hit($issued, 3600);
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         DB::table('account_codes')->updateOrInsert(['user_id' => $user->id, 'purpose' => $purpose], [
             'code_hash' => $this->hash($user, $purpose, $code), 'target' => $target === null ? null : encrypt($target),
