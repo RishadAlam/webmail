@@ -663,7 +663,7 @@ export default function MailPage(props: MailProps) {
                     description={
                         !mailbox
                             ? ['owner', 'admin'].includes(String(user.role))
-                                ? 'Create a mailbox for yourself in Administration. It asks for two-step sign-in first.'
+                                ? 'Open Administration → Mailboxes and select Create my mailbox. Administration asks for two-step sign-in first.'
                                 : 'Ask an administrator to give you access to a mailbox.'
                             : filters.q
                               ? 'Try another sender or subject, or clear your search.'

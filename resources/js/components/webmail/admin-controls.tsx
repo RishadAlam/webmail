@@ -111,6 +111,54 @@ export function DirectoryControl({ directory }: { directory: DirectoryState }) {
     );
 }
 
+function OwnMailbox({
+    person,
+    limits,
+}: {
+    person: AdminPerson;
+    limits: AdminLimits;
+}) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const create = async () => {
+        setBusy(true);
+        setError('');
+        try {
+            await api('/admin/mailboxes', 'POST', {
+                name: person.name,
+                address: person.email.split('@')[0],
+                user_id: person.id,
+                can_send: true,
+                quota_bytes: limits.max_mailbox_bytes,
+            });
+            await refreshAdministration();
+        } catch (cause) {
+            setError((cause as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div className="readiness-row">
+            <div>
+                <strong>You don’t have a mailbox yet</strong>
+                <p>
+                    Create one for {person.email} to read and send mail as
+                    yourself. It won’t give you access to anyone else’s mail.
+                </p>
+                {error && (
+                    <p role="alert" className="error-text">
+                        {error}
+                    </p>
+                )}
+            </div>
+            <button className="primary" onClick={create} disabled={busy}>
+                {busy ? 'Creating…' : 'Create my mailbox'}
+            </button>
+        </div>
+    );
+}
+
 export function MailboxAdministration({
     boxes,
     people,
@@ -129,8 +177,17 @@ export function MailboxAdministration({
     const [selected, setSelected] = useState<number | null>(null);
     const [creating, setCreating] = useState(false);
     const box = boxes.find((item) => item.id === selected);
+    const me = people.find((person) => person.id === actor);
+    const needsOwnMailbox =
+        me !== undefined &&
+        me.email.toLowerCase().endsWith(`@${limits.domain.toLowerCase()}`) &&
+        !boxes.some((item) =>
+            item.members.some((member) => member.id === actor),
+        ) &&
+        boxes.length < limits.max_mailboxes;
     return (
         <>
+            {needsOwnMailbox && <OwnMailbox person={me} limits={limits} />}
             <div className="section-actions">
                 <p>
                     Account administration does not grant access to another

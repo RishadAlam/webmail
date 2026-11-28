@@ -177,6 +177,25 @@ class AdminMailboxTest extends TestCase
         $this->assertDatabaseCount('mailboxes', 10);
     }
 
+    public function test_an_administrator_can_create_one_mailbox_at_their_own_sign_in_address(): void
+    {
+        $owner = $this->owner();
+        $owner->forceFill(['email' => 'owner@webmail.test'])->save();
+        [$member, $memberBox] = $this->account();
+        $payload = ['name' => 'Fictional owner', 'address' => 'owner', 'user_id' => $owner->id, 'can_send' => true, 'quota_bytes' => 1048576];
+
+        $this->postJson('/admin/mailboxes', [...$payload, 'address' => 'elsewhere'])->assertUnprocessable();
+        $this->putJson('/admin/mailboxes/'.$memberBox->id.'/members/'.$owner->id, ['present' => true, 'can_send' => true])->assertUnprocessable();
+        $this->postJson('/admin/mailboxes', $payload)->assertCreated();
+
+        $box = Mailbox::where('email', 'owner@webmail.test')->firstOrFail();
+        $this->assertTrue($owner->can('send', $box));
+        $this->assertFalse($owner->can('view', $memberBox));
+        $this->assertDatabaseHas('addresses', ['mailbox_id' => $box->id, 'email' => 'owner@webmail.test', 'directory_status' => 'pending']);
+        $this->postJson('/admin/mailboxes', [...$payload, 'name' => 'Second'])->assertUnprocessable();
+        $this->assertDatabaseCount('mailboxes', 2);
+    }
+
     public function test_session_revocation_and_password_reset_preserve_mail_and_require_the_admin_current_password(): void
     {
         [$member, $box] = $this->account();

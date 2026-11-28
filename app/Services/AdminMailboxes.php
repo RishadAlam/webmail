@@ -44,9 +44,13 @@ class AdminMailboxes
         return DB::transaction(function () use ($actor, $data) {
             $this->lock();
             $member = User::whereKey($data['user_id'])->lockForUpdate()->firstOrFail();
-            $this->manageableMember($actor, $member);
+            $own = $member->id === $actor->id && $this->ownAddress($actor, $data['address']);
+            if (! $own) {
+                $this->manageableMember($actor, $member);
+            }
             abort_unless($member->active, 422, 'Choose an active member for the new mailbox.');
-            $email = $this->availableAddress($data['address']);
+            abort_if($own && $member->mailboxes()->exists(), 422, 'You already belong to a mailbox.');
+            $email = $this->availableAddress($data['address'], $own ? $actor->email : null);
             $this->mailboxCapacity();
             $this->validateQuota($data['quota_bytes']);
             $box = Mailbox::create(['name' => $data['name'], 'email' => $email, 'quota_bytes' => $data['quota_bytes']]);
@@ -147,7 +151,12 @@ class AdminMailboxes
         abort_if(Mailbox::count() >= $this->limits()['max_mailboxes'], 422, 'This pilot supports at most ten mailboxes.');
     }
 
-    private function availableAddress(string $localPart): string
+    private function ownAddress(User $actor, string $localPart): bool
+    {
+        return strtolower($actor->email) === strtolower($localPart.'@'.config('webmail.domain'));
+    }
+
+    private function availableAddress(string $localPart, ?string $ownLogin = null): string
     {
         $domain = strtolower((string) config('webmail.domain'));
         abort_unless(strlen($domain) <= 253 && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $domain),
@@ -156,7 +165,9 @@ class AdminMailboxes
         $email = $localPart.'@'.$domain;
         abort_if(strlen($email) > 254, 422, 'That address is too long.');
         abort_if(Address::count() >= $this->limits()['max_addresses'], 422, 'This pilot supports at most 100 receiving addresses, including disabled addresses.');
-        abort_if(Address::where('email', $email)->exists() || Mailbox::where('email', $email)->exists() || User::where('email', $email)->exists(), 422, 'That address is already in use.');
+        abort_if(Address::where('email', $email)->exists() || Mailbox::where('email', $email)->exists()
+            || User::where('email', $email)->when($ownLogin !== null, fn ($query) => $query->where('email', '!=', $ownLogin))->exists(),
+            422, 'That address is already in use.');
 
         return $email;
     }
