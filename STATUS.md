@@ -4,6 +4,19 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Gmail-style mail screens — November 29, 2026
+
+These are the mail-side fixes from the same critique.
+
+- **Automatic inbox categories:** incoming mail is sorted into Primary, Promotions, Social, Updates or Forums from its headers: sender domain, mailing-list headers, automated senders with receipt or security wording, marketing-platform and unsubscribe headers. Mailbox filters still override the result. Like Gmail, the inbox opens on Primary once sorted mail exists, shows a tab only for a category with mail plus a "N new" count, and drops "All categories". Earlier mail stays in Primary.
+- **Selection toolbar:** Archive, Report spam (Not spam in Spam), Delete, and Mark as read or unread depending on the selection. On desktop, Snooze, **Move to**, **Labels** (checkboxes with mixed state) and **More** are anchored menus that only offer actions that apply. Phones keep the bottom sheet, which is now state-aware too.
+- **Conversation:** shows "N of M" with Newer and Older. The folder chip uses the folder's name.
+- **Composer:** a paperclip next to Send. Formatting is hidden behind a toggle. File limits move to the tooltip and screen-reader text. Closing an untouched new message discards its empty draft.
+- **Popovers:** the account menu is an anchored card, and the duplicate sidebar mailbox switcher is gone. Search options drop down under the search bar with label-and-field rows. Quick settings no longer dims the inbox, so changes preview live.
+- **Inbox list:** the "A little room to focus." tagline is gone. The inbox heading is visually hidden on desktop and shows the current tab on mobile. The mobile list toolbar is hidden until something is selected; Settings is now in the drawer.
+- **Settings:** one row of tabs (General, Labels & filters, Account, Security, Themes) replaces the left sidebar and the in-page section links.
+- **Accessibility:** 10–11 px text is now at least 12 px. Mobile composer controls are at least 44 px. Label chips are tinted with the label colour instead of a side stripe.
+
 ## Administration redesign — November 29, 2026
 
 An impeccable critique scored the UI 26/40 and found Administration confusing for a non-technical owner. Administration now uses plain-language sections: **Home**, **Users**, **Shared mailboxes**, **Email setup**, **Mail activity**, **Storage & limits** and **Security log**. Navigation uses real links.

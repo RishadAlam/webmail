@@ -102,6 +102,7 @@ export type MailProps = {
     drafts: Draft[];
     identities: string[];
     counts: Record<string, number>;
+    category_counts?: Record<string, { total: number; unread: number }>;
     labels: MailLabel[];
     search_error?: string | null;
     filters: {

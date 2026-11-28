@@ -67,9 +67,8 @@
     color: var(--text-muted);
 }
 .catalog-label {
-    border-left: 3px solid;
     color: var(--ink);
-    background: var(--surface-subtle);
+    background: color-mix(in srgb, var(--chip) 24%, var(--surface));
 }
 .density-default .row-open {
     padding-top: 19px;
@@ -509,5 +508,39 @@
     }
     .message-attachments {
         margin-left: 0;
+    }
+}
+@media (min-width: 768px) {
+    .sheet-search .advanced-search {
+        gap: 4px;
+    }
+    .sheet-search .search-field-grid {
+        grid-template-columns: 1fr;
+        gap: 4px;
+    }
+    .sheet-search .search-field {
+        grid-template-columns: 140px minmax(0, 1fr);
+        align-items: center;
+        gap: 16px;
+        font-weight: 400;
+        color: var(--text-muted);
+    }
+    .sheet-search .search-field input,
+    .sheet-search .search-field select {
+        min-height: 40px;
+        padding: 8px 2px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        background: transparent;
+        font-size: 0.9375rem;
+    }
+    .sheet-search .search-field input:focus-visible,
+    .sheet-search .search-field select:focus-visible {
+        outline: none;
+        border-bottom: 2px solid var(--brand-accent);
+    }
+    .sheet-search .search-select::after {
+        bottom: 17px;
     }
 }

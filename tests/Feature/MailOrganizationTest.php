@@ -9,12 +9,14 @@ use App\Models\User;
 use App\Providers\Mail\FakeIngressGateway;
 use App\Providers\Mail\IngressGateway;
 use App\Services\ImportService;
+use App\Services\MailCategorizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
+use ZBateson\MailMimeParser\MailMimeParser;
 
 class MailOrganizationTest extends TestCase
 {
@@ -198,12 +200,40 @@ class MailOrganizationTest extends TestCase
         }
         $priority = $this->message(['created_at' => now()->subDay()]);
         $this->action($priority, 'important');
-        $this->action($priority, 'category', ['category' => 'social']);
         $this->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
-            ->has('messages', 10)->where('messages.0.id', $priority->id)->where('pagination.total', 13));
+            ->has('messages', 10)->where('messages.0.id', $priority->id)->where('pagination.total', 13)
+            ->where('filters.category', null)->where('category_counts.primary.total', 13));
+        $this->action($priority, 'category', ['category' => 'social']);
         $this->get('/mail/'.$this->box->id.'?category=social')->assertInertia(fn (Assert $page) => $page
             ->has('messages', 1)->where('filters.category', 'social'));
+        $this->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
+            ->where('filters.category', 'primary')->where('pagination.total', 12)
+            ->where('category_counts.social.total', 1)->where('category_counts.social.unread', 1));
         $this->get('/mail/'.$this->box->id.'?folder=all')->assertInertia(fn (Assert $page) => $page->where('counts.all', 13));
+    }
+
+    public function test_incoming_mail_is_sorted_into_gmail_style_categories(): void
+    {
+        $categorizer = app(MailCategorizer::class);
+        $parse = fn (string $headers) => (new MailMimeParser)->parse($headers."\r\n\r\nFictional body.", false);
+        $this->assertSame('primary', $categorizer->classify($parse("From: Sam <sam@example.net>\r\nSubject: Lunch on Friday?")));
+        $this->assertSame('primary', $categorizer->classify($parse("From: Support Team <support@example.net>\r\nSubject: Re: your question")));
+        $this->assertSame('social', $categorizer->classify($parse("From: LinkedIn <messages-noreply@linkedin.com>\r\nSubject: You appeared in 3 searches")));
+        $this->assertSame('forums', $categorizer->classify($parse("From: someone@example.net\r\nList-Id: <team.example.net>\r\nList-Post: <mailto:team@example.net>\r\nSubject: [team] Notes")));
+        $this->assertSame('updates', $categorizer->classify($parse("From: Shop <no-reply@shop.example>\r\nSubject: Your order has shipped")));
+        $this->assertSame('promotions', $categorizer->classify($parse("From: Shop <news@shop.example>\r\nList-Unsubscribe: <https://shop.example/u>\r\nSubject: 20% off everything this weekend")));
+        $this->assertSame('promotions', $categorizer->classify($parse("From: Shop <hello@shop.example>\r\nX-Mailchimp-Campaign: fictional\r\nSubject: Hello")));
+    }
+
+    public function test_a_mailbox_filter_can_still_override_the_automatic_category(): void
+    {
+        $gateway = new FakeIngressGateway;
+        $this->app->instance(IngressGateway::class, $gateway);
+        $this->postJson('/mail/'.$this->box->id.'/rules', ['name' => 'Fictional shop', 'predicates' => ['sender' => 'shop.example'], 'actions' => ['category' => 'primary']])->assertCreated();
+        $raw = "From: Shop <news@shop.example>\r\nTo: studio@example.test\r\nList-Unsubscribe: <https://shop.example/u>\r\nSubject: 20% off\r\nMessage-ID: <fictional-shop@example.test>\r\n\r\nFictional offer.";
+        $gateway->items = [['id' => 'fictional-shop-receipt', 'recipient' => 'studio@example.test', 'raw' => base64_encode($raw), 'checksum' => hash('sha256', $raw)]];
+        app(ImportService::class)->sync();
+        $this->assertSame('primary', Message::where('subject', '20% off')->firstOrFail()->category);
     }
 
     public function test_migration_preserves_legacy_labels_and_prevents_old_undo_from_reviving_deleted_catalog_entries(): void

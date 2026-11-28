@@ -21,6 +21,7 @@ import {
     Paperclip,
     Send,
     Trash2,
+    Type,
     X,
 } from 'lucide-react';
 import {
@@ -140,6 +141,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         [error, setError] = useState(''),
         [minimized, setMinimized] = useState(false),
         [expanded, setExpanded] = useState(false),
+        [formatting, setFormatting] = useState(false),
         [cc, setCc] = useState(false),
         [bcc, setBcc] = useState(false),
         [confirmDiscard, setConfirmDiscard] = useState(false),
@@ -352,6 +354,15 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         if (sending || attachmentBusy.current || !(await flush())) return false;
         if (!current.current) return true;
         mobileReturn.current = null;
+        const closing = current.current;
+        if (
+            closing.status === 'draft' &&
+            !closing.subject?.trim() &&
+            ![...closing.to, ...closing.cc, ...closing.bcc].length &&
+            !closing.attachments?.length &&
+            !closing.body.replace(/<[^>]*>/g, '').trim()
+        )
+            await api(`/drafts/${closing.id}`, 'DELETE').catch(() => undefined);
         return new Promise((resolve) => {
             router.get(
                 listRoute(),
@@ -730,7 +741,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                             }}
                         >
                             <section
-                                className={`composer ${minimized ? 'minimized' : ''} ${expanded ? 'expanded' : ''}`}
+                                className={`composer ${minimized ? 'minimized' : ''} ${expanded ? 'expanded' : ''} ${formatting ? '' : 'formatting-off'}`}
                                 aria-label="Compose message"
                             >
                                 <header className="compose-heading">
@@ -939,19 +950,6 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                     void mutateAttachment(file);
                                             }}
                                         />
-                                        <button
-                                            className="secondary"
-                                            aria-describedby="attachment-policy"
-                                            disabled={!!locked}
-                                            onClick={() =>
-                                                fileInput.current?.click()
-                                            }
-                                        >
-                                            <Paperclip size={16} />
-                                            {uploading
-                                                ? 'Updating file…'
-                                                : 'Attach file'}
-                                        </button>
                                         {!!writing?.templates.length && (
                                             <>
                                                 <select
@@ -1113,16 +1111,47 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                             <Send size={17} />
                                             {sending ? 'Sending…' : 'Send'}
                                         </button>
+                                        <button
+                                            type="button"
+                                            className="icon-button"
+                                            aria-label={
+                                                uploading
+                                                    ? 'Updating file…'
+                                                    : 'Attach file'
+                                            }
+                                            title="Attach file · PDF, PNG, JPEG, GIF or TXT · up to 10 files, 128 KB in total"
+                                            aria-describedby="attachment-policy"
+                                            disabled={!!locked}
+                                            onClick={() =>
+                                                fileInput.current?.click()
+                                            }
+                                        >
+                                            <Paperclip
+                                                size={19}
+                                                strokeWidth={1.7}
+                                            />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="icon-button"
+                                            aria-label="Formatting options"
+                                            title="Formatting options"
+                                            aria-pressed={formatting}
+                                            onClick={() =>
+                                                setFormatting((value) => !value)
+                                            }
+                                        >
+                                            <Type size={19} strokeWidth={1.7} />
+                                        </button>
                                         <span
-                                            className="attachment-policy"
+                                            className="sr-only"
                                             id="attachment-policy"
                                         >
-                                            PDF · PNG · JPEG · GIF · TXT
-                                            <br />
-                                            10 files · total ≤128 KiB
-                                            <br />
-                                            Message ≤256 KiB
+                                            PDF, PNG, JPEG, GIF or TXT. Up to 10
+                                            files, 128 KB in total. The whole
+                                            message can be up to 256 KB.
                                         </span>
+                                        <span className="compose-footer-spacer" />
                                         {!locked && (
                                             <IconButton
                                                 icon={Trash2}

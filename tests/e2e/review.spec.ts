@@ -63,7 +63,7 @@ test('review: marking an open conversation unread returns to the list and keeps 
         .getByRole('button', { name: /Open conversation: A few thoughts/ })
         .click();
     await page
-        .getByRole('button', { name: 'Mark unread', exact: true })
+        .getByRole('button', { name: 'Mark as unread', exact: true })
         .click();
     await expect(page).not.toHaveURL(/\/thread\//);
     await expect(

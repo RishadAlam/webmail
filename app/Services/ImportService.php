@@ -83,7 +83,7 @@ class ImportService
                     $parent = $reference ? Message::where('mailbox_id', $box->id)->where(fn ($query) => $query->where('message_id', $reference)->orWhere('provider_message_id', $reference))->first() : null;
                     $message = Message::create(['mailbox_id' => $box->id, 'thread_id' => $parent->thread_id ?? (string) Str::uuid(),
                         'message_id' => $mime->getHeaderValue('Message-ID'), ...$headers,
-                        'subject' => mb_substr($mime->getHeaderValue('Subject') ?? '', 0, 998), 'body_text' => $text,
+                        'subject' => mb_substr($mime->getHeaderValue('Subject') ?? '', 0, 998), 'category' => app(MailCategorizer::class)->classify($mime), 'body_text' => $text,
                         'body_html' => $html ? $this->safe->html($html) : null, 'raw_mime' => $raw,
                         'has_attachments' => $mime->getAttachmentCount() > 0, 'logical_bytes' => $bytes]);
                     app(MailOrganization::class)->applyIncoming($message);

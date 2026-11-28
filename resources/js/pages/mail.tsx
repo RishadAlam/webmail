@@ -11,6 +11,7 @@ import {
     Download,
     Clock,
     Flag,
+    FolderInput,
     Mails,
     Paperclip,
     Plus,
@@ -20,7 +21,7 @@ import {
     Mail,
     MailOpen,
     Menu,
-    MoreHorizontal,
+    MoreVertical,
     Pencil,
     RefreshCw,
     Reply,
@@ -46,7 +47,16 @@ import {
     type Preferences,
     type MailLabel,
 } from '@/lib/mail';
-import { Brand, IconButton, Sheet } from '@/components/webmail/ui';
+import {
+    Brand,
+    IconButton,
+    Menu as ActionMenu,
+    MenuCheck,
+    MenuItem,
+    MenuLabel,
+    MenuSeparator,
+    Sheet,
+} from '@/components/webmail/ui';
 import { useCompose } from '@/components/webmail/compose';
 import { MessageAttachments } from '@/components/webmail/attachments';
 import { SearchOptions } from '@/components/webmail/search-options';
@@ -395,6 +405,14 @@ export default function MailPage(props: MailProps) {
             `${base}/thread/${encodeURIComponent(message.thread_id)}?${suffix}`,
         );
     };
+    const threadIds = Array.from(
+        new Set(messages.map((message) => message.thread_id)),
+    );
+    const threadIndex = thread ? threadIds.indexOf(thread.id) : -1;
+    const openThreadId = (id: string | undefined) => {
+        const target = messages.find((message) => message.thread_id === id);
+        if (target) openThread(target);
+    };
     const search = () => {
         setMobileSearch(false);
         visit(
@@ -489,20 +507,6 @@ export default function MailPage(props: MailProps) {
             </nav>
             <div className="nav-separator" />
             <div className="nav-secondary">
-                <p className="nav-subtitle">Your workspace</p>
-                <button
-                    className="nav-item"
-                    title="Choose mailbox"
-                    onClick={() => setAccount(true)}
-                >
-                    <span className="mini-avatar">
-                        {initials(mailbox?.name ?? user.name)}
-                    </span>
-                    <span className="ellipsis">
-                        {mailbox?.name ?? user.name}
-                    </span>
-                    <ChevronDown size={15} />
-                </button>
                 {['owner', 'admin'].includes(String(user.role)) && (
                     <Link
                         href="/admin"
@@ -559,6 +563,10 @@ export default function MailPage(props: MailProps) {
     const actionMessages = thread
         ? thread.messages
         : messages.filter((message) => selected.includes(message.id));
+    const anyUnread = actionMessages.some((message) => !message.is_read);
+    const allImportant =
+        actionMessages.length > 0 &&
+        actionMessages.every((message) => message.important);
     const canSnooze =
         actionMessages.length > 0 &&
         actionMessages.every((message) =>
@@ -651,25 +659,34 @@ export default function MailPage(props: MailProps) {
     });
     const list = (
         <div className="message-list" ref={scroll} {...{ 'scroll-region': '' }}>
-            <div className="list-title">
+            <div
+                className={`list-title ${filters.folder === 'inbox' && !filters.q && !filters.label ? 'list-title-inbox' : ''}`}
+            >
                 <h1>
-                    {filters.label
-                        ? (props.labels?.find(
-                              (item) => item.id === filters.label,
-                          )?.name ?? 'Label')
-                        : filters.q
-                          ? 'Search results'
-                          : (folders.find(
-                                (f) => f[0] === filters.folder,
-                            )?.[1] ?? 'All mail')}
+                    {filters.folder === 'inbox' &&
+                    !filters.q &&
+                    !filters.label &&
+                    filters.category
+                        ? (categories.find(
+                              ([key]) => key === filters.category,
+                          )?.[1] ?? 'Inbox')
+                        : filters.label
+                          ? (props.labels?.find(
+                                (item) => item.id === filters.label,
+                            )?.name ?? 'Label')
+                          : filters.q
+                            ? 'Search results'
+                            : (folders.find(
+                                  (f) => f[0] === filters.folder,
+                              )?.[1] ?? 'All mail')}
                 </h1>
-                <span>
-                    {filters.q
-                        ? `Results for “${filters.q}”`
-                        : filters.folder === 'inbox'
-                          ? 'A little room to focus.'
-                          : `${pagination?.total ?? drafts.length} messages`}
-                </span>
+                {filters.folder !== 'inbox' || filters.q ? (
+                    <span>
+                        {filters.q
+                            ? `Results for “${filters.q}”`
+                            : `${pagination?.total ?? drafts.length} messages`}
+                    </span>
+                ) : null}
             </div>
             {(props.search_error || page.props.errors.q) && (
                 <p className="mail-search-error" role="alert">
@@ -682,31 +699,55 @@ export default function MailPage(props: MailProps) {
                     refresh WebMail after the chosen time.
                 </p>
             )}
-            {filters.folder === 'inbox' && !filters.q && !filters.label && (
-                <nav className="category-tabs" aria-label="Inbox categories">
-                    <button
-                        className={!filters.category ? 'active' : ''}
-                        aria-pressed={!filters.category}
-                        onClick={() =>
-                            visit(listUrl({ category: '', page: 1 }))
-                        }
+            {filters.folder === 'inbox' &&
+                !filters.q &&
+                !filters.label &&
+                categories.some(
+                    ([key]) =>
+                        key !== 'primary' &&
+                        (props.category_counts?.[key]?.total ?? 0) > 0,
+                ) && (
+                    <nav
+                        className="category-tabs"
+                        aria-label="Inbox categories"
                     >
-                        All categories
-                    </button>
-                    {categories.map(([key, name]) => (
-                        <button
-                            key={key}
-                            className={filters.category === key ? 'active' : ''}
-                            aria-pressed={filters.category === key}
-                            onClick={() =>
-                                visit(listUrl({ category: key, page: 1 }))
-                            }
-                        >
-                            {name}
-                        </button>
-                    ))}
-                </nav>
-            )}
+                        {categories
+                            .filter(
+                                ([key]) =>
+                                    key === 'primary' ||
+                                    (props.category_counts?.[key]?.total ?? 0) >
+                                        0,
+                            )
+                            .map(([key, name]) => {
+                                const active =
+                                    (filters.category ?? 'primary') === key;
+                                const unread =
+                                    props.category_counts?.[key]?.unread ?? 0;
+                                return (
+                                    <button
+                                        key={key}
+                                        className={active ? 'active' : ''}
+                                        aria-pressed={active}
+                                        onClick={() =>
+                                            visit(
+                                                listUrl({
+                                                    category: key,
+                                                    page: 1,
+                                                }),
+                                            )
+                                        }
+                                    >
+                                        {name}
+                                        {key !== 'primary' && unread > 0 && (
+                                            <span className="category-new">
+                                                {unread} new
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                    </nav>
+                )}
             {filters.folder === 'drafts' ? (
                 <div>
                     {drafts.length === 0 ? (
@@ -853,7 +894,9 @@ export default function MailPage(props: MailProps) {
             <div className="conversation-subject">
                 <h1>{thread.subject || '(No subject)'}</h1>
                 <span className="folder-badge">
-                    {thread.messages[0]?.folder}
+                    {folders.find(
+                        ([key]) => key === thread.messages[0]?.folder,
+                    )?.[1] ?? thread.messages[0]?.folder}
                 </span>
             </div>
             {thread.messages.map((message) => (
@@ -1128,7 +1171,7 @@ export default function MailPage(props: MailProps) {
             <aside className="mail-sidebar">{navigation}</aside>
             <main id="mail-main" className="mail-surface" tabIndex={-1}>
                 <div
-                    className={`mail-toolbar ${selected.length && !thread ? 'selection-active' : ''}`}
+                    className={`mail-toolbar ${selected.length && !thread ? 'selection-active' : ''} ${!thread && !selected.length ? 'list-toolbar' : ''}`}
                 >
                     {thread ? (
                         <IconButton
@@ -1217,18 +1260,233 @@ export default function MailPage(props: MailProps) {
                                 }
                                 disabled={busy}
                             />
+                            {filters.folder === 'spam' ? (
+                                <IconButton
+                                    icon={Inbox}
+                                    label="Not spam"
+                                    onClick={() =>
+                                        void mutate('inbox', actions)
+                                    }
+                                    disabled={busy}
+                                />
+                            ) : (
+                                <IconButton
+                                    icon={TriangleAlert}
+                                    label="Report spam"
+                                    onClick={() => void mutate('spam', actions)}
+                                    disabled={busy}
+                                />
+                            )}
                             <span className="toolbar-divider" />
-                            <IconButton
-                                icon={Mail}
-                                label="Mark unread"
-                                onClick={() => void mutate('unread', actions)}
-                                disabled={busy}
-                            />
-                            <IconButton
-                                icon={MoreHorizontal}
-                                label="More message actions"
-                                onClick={() => setMore(true)}
-                            />
+                            {anyUnread ? (
+                                <IconButton
+                                    icon={MailOpen}
+                                    label="Mark as read"
+                                    onClick={() => void mutate('read', actions)}
+                                    disabled={busy}
+                                />
+                            ) : (
+                                <IconButton
+                                    icon={Mail}
+                                    label="Mark as unread"
+                                    onClick={() =>
+                                        void mutate('unread', actions)
+                                    }
+                                    disabled={busy}
+                                />
+                            )}
+                            <span className="desktop-actions">
+                                {canSnooze && (
+                                    <IconButton
+                                        icon={Clock}
+                                        label="Snooze"
+                                        onClick={() => setSnooze(true)}
+                                        disabled={busy}
+                                    />
+                                )}
+                                <ActionMenu
+                                    icon={FolderInput}
+                                    label="Move to"
+                                    disabled={busy}
+                                >
+                                    <MenuLabel>Move to</MenuLabel>
+                                    {!actionMessages.every(
+                                        (m) => m.folder === 'inbox',
+                                    ) && (
+                                        <MenuItem
+                                            icon={Inbox}
+                                            onSelect={() =>
+                                                void mutate('inbox', actions)
+                                            }
+                                        >
+                                            Inbox
+                                        </MenuItem>
+                                    )}
+                                    <MenuItem
+                                        icon={TriangleAlert}
+                                        onSelect={() =>
+                                            void mutate('spam', actions)
+                                        }
+                                    >
+                                        Spam
+                                    </MenuItem>
+                                    <MenuItem
+                                        icon={Trash2}
+                                        onSelect={() =>
+                                            void mutate('trash', actions)
+                                        }
+                                    >
+                                        Trash
+                                    </MenuItem>
+                                    <MenuSeparator />
+                                    <MenuLabel>Inbox tab</MenuLabel>
+                                    {categories.map(([value, name]) => (
+                                        <MenuItem
+                                            key={value}
+                                            onSelect={() =>
+                                                void mutate(
+                                                    'category',
+                                                    actions,
+                                                    {
+                                                        category: value,
+                                                    },
+                                                )
+                                            }
+                                        >
+                                            {name}
+                                        </MenuItem>
+                                    ))}
+                                </ActionMenu>
+                                <ActionMenu
+                                    icon={Tag}
+                                    label="Labels"
+                                    disabled={busy}
+                                >
+                                    <MenuLabel>Label as</MenuLabel>
+                                    {(props.labels ?? []).map((item) => {
+                                        const count = actionMessages.filter(
+                                            (m) =>
+                                                (m.labels ?? []).includes(
+                                                    item.name,
+                                                ),
+                                        ).length;
+                                        return (
+                                            <MenuCheck
+                                                key={item.id}
+                                                checked={
+                                                    count === 0
+                                                        ? false
+                                                        : count ===
+                                                            actionMessages.length
+                                                          ? true
+                                                          : 'indeterminate'
+                                                }
+                                                onChange={(checked) =>
+                                                    void mutate(
+                                                        checked
+                                                            ? 'label'
+                                                            : 'remove-label',
+                                                        actions,
+                                                        { label_id: item.id },
+                                                    )
+                                                }
+                                            >
+                                                {item.name}
+                                            </MenuCheck>
+                                        );
+                                    })}
+                                    {(props.labels ?? []).length > 0 && (
+                                        <MenuSeparator />
+                                    )}
+                                    <MenuItem
+                                        icon={Settings2}
+                                        onSelect={() => {
+                                            rememberMail();
+                                            router.visit(
+                                                `/settings/organization/${mailbox?.id ?? ''}`,
+                                            );
+                                        }}
+                                    >
+                                        Create or manage labels
+                                    </MenuItem>
+                                </ActionMenu>
+                                <ActionMenu
+                                    icon={MoreVertical}
+                                    label="More"
+                                    disabled={busy}
+                                >
+                                    {allImportant ? (
+                                        <MenuItem
+                                            icon={Flag}
+                                            onSelect={() =>
+                                                void mutate(
+                                                    'unimportant',
+                                                    actions,
+                                                )
+                                            }
+                                        >
+                                            Mark as not important
+                                        </MenuItem>
+                                    ) : (
+                                        <MenuItem
+                                            icon={Flag}
+                                            onSelect={() =>
+                                                void mutate(
+                                                    'important',
+                                                    actions,
+                                                )
+                                            }
+                                        >
+                                            Mark as important
+                                        </MenuItem>
+                                    )}
+                                    {anyUnread ? (
+                                        <MenuItem
+                                            icon={Mail}
+                                            onSelect={() =>
+                                                void mutate('unread', actions)
+                                            }
+                                        >
+                                            Mark as unread
+                                        </MenuItem>
+                                    ) : (
+                                        <MenuItem
+                                            icon={MailOpen}
+                                            onSelect={() =>
+                                                void mutate('read', actions)
+                                            }
+                                        >
+                                            Mark as read
+                                        </MenuItem>
+                                    )}
+                                    {canUnsnooze && (
+                                        <MenuItem
+                                            icon={Inbox}
+                                            onSelect={() =>
+                                                void mutate('unsnooze', actions)
+                                            }
+                                        >
+                                            Return to Inbox now
+                                        </MenuItem>
+                                    )}
+                                    {canPurge && (
+                                        <MenuItem
+                                            icon={Trash2}
+                                            danger
+                                            onSelect={confirmPurge}
+                                        >
+                                            Delete forever
+                                        </MenuItem>
+                                    )}
+                                </ActionMenu>
+                            </span>
+                            <span className="mobile-actions">
+                                <IconButton
+                                    icon={MoreVertical}
+                                    label="More message actions"
+                                    onClick={() => setMore(true)}
+                                />
+                            </span>
                         </>
                     ) : (
                         <>
@@ -1259,34 +1517,61 @@ export default function MailPage(props: MailProps) {
                         </>
                     )}
                     <div className="toolbar-right">
-                        {pagination && (
-                            <span>
-                                {pagination.total
-                                    ? `${pagination.from}–${pagination.to} of ${pagination.total}`
-                                    : '0 messages'}
-                            </span>
-                        )}
-                        {!thread && (
+                        {thread && threadIndex >= 0 ? (
                             <>
+                                <span>
+                                    {(pagination?.from ?? 1) + threadIndex} of{' '}
+                                    {pagination?.total ?? threadIds.length}
+                                </span>
                                 <IconButton
                                     icon={ChevronLeft}
-                                    label="Previous page"
-                                    disabled={!pagination?.prev}
+                                    label="Newer"
+                                    disabled={threadIndex === 0}
                                     onClick={() =>
-                                        pagination?.prev &&
-                                        visit(pagination.prev)
+                                        openThreadId(threadIds[threadIndex - 1])
                                     }
                                 />
                                 <IconButton
                                     icon={ChevronRight}
-                                    label="Next page"
-                                    disabled={!pagination?.next}
+                                    label="Older"
+                                    disabled={
+                                        threadIndex >= threadIds.length - 1
+                                    }
                                     onClick={() =>
-                                        pagination?.next &&
-                                        visit(pagination.next)
+                                        openThreadId(threadIds[threadIndex + 1])
                                     }
                                 />
                             </>
+                        ) : (
+                            !thread && (
+                                <>
+                                    {pagination && (
+                                        <span>
+                                            {pagination.total
+                                                ? `${pagination.from}–${pagination.to} of ${pagination.total}`
+                                                : '0 messages'}
+                                        </span>
+                                    )}
+                                    <IconButton
+                                        icon={ChevronLeft}
+                                        label="Previous page"
+                                        disabled={!pagination?.prev}
+                                        onClick={() =>
+                                            pagination?.prev &&
+                                            visit(pagination.prev)
+                                        }
+                                    />
+                                    <IconButton
+                                        icon={ChevronRight}
+                                        label="Next page"
+                                        disabled={!pagination?.next}
+                                        onClick={() =>
+                                            pagination?.next &&
+                                            visit(pagination.next)
+                                        }
+                                    />
+                                </>
+                            )
                         )}
                         <span className="mobile-settings">
                             <IconButton
@@ -1351,6 +1636,16 @@ export default function MailPage(props: MailProps) {
                         className="nav-item"
                         onClick={() => {
                             setDrawer(false);
+                            setSettings(true);
+                        }}
+                    >
+                        <Settings2 size={19} />
+                        Settings
+                    </button>
+                    <button
+                        className="nav-item"
+                        onClick={() => {
+                            setDrawer(false);
                             setHelp(true);
                         }}
                     >
@@ -1363,10 +1658,8 @@ export default function MailPage(props: MailProps) {
                 open={settings}
                 onClose={() => setSettings(false)}
                 title="Quick settings"
+                scrim={false}
             >
-                <p className="sheet-description">
-                    Make a little room for the way you work.
-                </p>
                 <Link
                     href="/settings/mail"
                     className="secondary all-settings-link"
@@ -1459,10 +1752,10 @@ export default function MailPage(props: MailProps) {
                                           : 'Compact'}
                                     <small>
                                         {density === 'default'
-                                            ? 'More space for each message'
+                                            ? 'Most space between messages'
                                             : density === 'comfortable'
-                                              ? 'A little more breathing room'
-                                              : 'More messages at a glance'}
+                                              ? 'Less space between messages'
+                                              : 'Fits the most messages'}
                                     </small>
                                 </span>
                             </label>
@@ -1546,7 +1839,7 @@ export default function MailPage(props: MailProps) {
                 open={account}
                 onClose={() => setAccount(false)}
                 title="Your account"
-                side="bottom"
+                side="popover"
             >
                 <div className="account-summary">
                     <span className="account-avatar">
@@ -1634,7 +1927,7 @@ export default function MailPage(props: MailProps) {
                         setMobileSearch(true);
                 }}
                 title="Search options"
-                side="bottom"
+                side="search"
             >
                 <SearchOptions
                     query={query}
@@ -1753,30 +2046,44 @@ export default function MailPage(props: MailProps) {
                             messages on this conversation page.
                         </p>
                     )}
-                    <button onClick={() => void mutate('read', actions)}>
-                        <MailOpen size={19} />
-                        Mark read
-                    </button>
-                    <button onClick={() => void mutate('unread', actions)}>
-                        <Mail size={19} />
-                        Mark unread
-                    </button>
-                    <button onClick={() => void mutate('inbox', actions)}>
-                        <Inbox size={19} />
-                        Move to Inbox
-                    </button>
-                    <button onClick={() => void mutate('spam', actions)}>
-                        <TriangleAlert size={19} />
-                        Move to Spam
-                    </button>
-                    <button onClick={() => void mutate('important', actions)}>
-                        <Flag size={19} />
-                        Mark important
-                    </button>
-                    <button onClick={() => void mutate('unimportant', actions)}>
-                        <Flag size={19} />
-                        Mark not important
-                    </button>
+                    {anyUnread ? (
+                        <button onClick={() => void mutate('read', actions)}>
+                            <MailOpen size={19} />
+                            Mark as read
+                        </button>
+                    ) : (
+                        <button onClick={() => void mutate('unread', actions)}>
+                            <Mail size={19} />
+                            Mark as unread
+                        </button>
+                    )}
+                    {!actionMessages.every((m) => m.folder === 'inbox') && (
+                        <button onClick={() => void mutate('inbox', actions)}>
+                            <Inbox size={19} />
+                            Move to Inbox
+                        </button>
+                    )}
+                    {filters.folder !== 'spam' && (
+                        <button onClick={() => void mutate('spam', actions)}>
+                            <TriangleAlert size={19} />
+                            Report spam
+                        </button>
+                    )}
+                    {allImportant ? (
+                        <button
+                            onClick={() => void mutate('unimportant', actions)}
+                        >
+                            <Flag size={19} />
+                            Mark as not important
+                        </button>
+                    ) : (
+                        <button
+                            onClick={() => void mutate('important', actions)}
+                        >
+                            <Flag size={19} />
+                            Mark as important
+                        </button>
+                    )}
                     {canSnooze && (
                         <button
                             onClick={() => {
@@ -2289,12 +2596,14 @@ function MessageRow({
                             <span
                                 key={name}
                                 className="message-label catalog-label"
-                                style={{
-                                    borderLeftColor:
-                                        labels.find(
-                                            (label) => label.name === name,
-                                        )?.color ?? 'var(--text-muted)',
-                                }}
+                                style={
+                                    {
+                                        '--chip':
+                                            labels.find(
+                                                (label) => label.name === name,
+                                            )?.color ?? 'var(--text-muted)',
+                                    } as React.CSSProperties
+                                }
                             >
                                 {name}
                             </span>

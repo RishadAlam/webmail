@@ -66,6 +66,17 @@ class MailController extends Controller
         if ($label) {
             $query->whereJsonContains('labels', $label->name);
         }
+        $categoryCounts = [];
+        if ($folder === 'inbox' && $q === '' && ! $label && $searchError === null) {
+            $inbox = Message::where('mailbox_id', $mailbox->id);
+            $this->search->folder($inbox, 'inbox');
+            $categoryCounts = $inbox->toBase()->selectRaw('category, count(*) as total, sum(case when is_read then 0 else 1 end) as unread')
+                ->groupBy('category')->get()
+                ->mapWithKeys(fn ($row) => [$row->category => ['total' => (int) $row->total, 'unread' => (int) $row->unread]])->all();
+            if ($category === null && collect($categoryCounts)->except('primary')->sum('total') > 0) {
+                $category = 'primary';
+            }
+        }
         if ($category !== null) {
             $query->where('category', $category);
         }
@@ -104,6 +115,7 @@ class MailController extends Controller
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,
             'labels' => $labels->map->only(['id', 'name', 'color'])->values(), 'search_error' => $searchError,
             'filters' => ['folder' => $folder, 'q' => $q, 'unread' => $unread, 'page' => $page->currentPage(), 'label' => $label?->id, 'category' => $category],
+            'category_counts' => $categoryCounts,
             'pagination' => ['from' => $page->firstItem(), 'to' => $page->lastItem(), 'total' => $page->total(), 'next' => $page->nextPageUrl(), 'prev' => $page->previousPageUrl()],
             'simulation' => config('webmail.provider') === 'mock']);
     }

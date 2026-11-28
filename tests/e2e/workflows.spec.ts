@@ -193,10 +193,11 @@ async function selectMessage(page: Page, subject: string) {
     await page
         .getByRole('checkbox', { name: `Select ${subject}`, exact: true })
         .check();
-    await page
-        .getByRole('button', { name: 'More message actions', exact: true })
-        .click();
-    return page.getByRole('dialog', { name: 'Message actions', exact: true });
+}
+
+async function moreMenu(page: Page) {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    return page.getByRole('menu');
 }
 
 async function newDraft(page: Page): Promise<Draft> {
@@ -363,16 +364,15 @@ test('workflows: create, apply, rename and remove a label without losing its mes
     expect(label!.color).toBe('#146c2e');
 
     await page.goto(fixtureURL(subject));
-    const actions = await selectMessage(page, subject);
-    await actions
-        .getByLabel('Label', { exact: true })
-        .selectOption(String(label!.id));
+    await selectMessage(page, subject);
+    await page.getByRole('button', { name: 'Labels', exact: true }).click();
     await uiMutation(page, `${mailboxURL}/actions`, 'POST', () =>
-        actions
-            .getByRole('button', { name: 'Apply label', exact: true })
+        page
+            .getByRole('menuitemcheckbox', { name: labelName, exact: true })
             .click(),
     );
-    await expect(actions).not.toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(
         page
             .locator('.message-row')
@@ -461,10 +461,11 @@ test('workflows: importance and snooze have explicit views, return actions and U
         ).toBe(true);
         await page.goto(fixtureURL(subject, 'inbox'));
     }
-    let actions = await selectMessage(page, subject);
+    await selectMessage(page, subject);
+    let menu = await moreMenu(page);
     await uiMutation(page, `${mailboxURL}/actions`, 'POST', () =>
-        actions
-            .getByRole('button', { name: 'Mark important', exact: true })
+        menu
+            .getByRole('menuitem', { name: 'Mark as important', exact: true })
             .click(),
     );
     await page
@@ -487,8 +488,8 @@ test('workflows: importance and snooze have explicit views, return actions and U
     ).toHaveCount(0);
 
     await page.goto(fixtureURL(subject, 'inbox'));
-    actions = await selectMessage(page, subject);
-    await actions.getByRole('button', { name: 'Snooze', exact: true }).click();
+    await selectMessage(page, subject);
+    await page.getByRole('button', { name: 'Snooze', exact: true }).click();
     const snooze = page.getByRole('dialog', {
         name: 'Snooze messages',
         exact: true,
@@ -517,11 +518,12 @@ test('workflows: importance and snooze have explicit views, return actions and U
             name: new RegExp(`Open conversation: ${subject}`),
         }),
     ).toBeVisible();
-    actions = await selectMessage(page, subject);
+    await selectMessage(page, subject);
+    menu = await moreMenu(page);
     await uiMutation(page, `${mailboxURL}/actions`, 'POST', () =>
-        actions
-            .getByRole('button', {
-                name: 'Return snoozed to Inbox',
+        menu
+            .getByRole('menuitem', {
+                name: 'Return to Inbox now',
                 exact: true,
             })
             .click(),
@@ -540,11 +542,12 @@ test('workflows: importance and snooze have explicit views, return actions and U
             name: new RegExp(`Open conversation: ${subject}`),
         }),
     ).toBeVisible();
-    actions = await selectMessage(page, subject);
+    await selectMessage(page, subject);
+    menu = await moreMenu(page);
     await uiMutation(page, `${mailboxURL}/actions`, 'POST', () =>
-        actions
-            .getByRole('button', {
-                name: 'Return snoozed to Inbox',
+        menu
+            .getByRole('menuitem', {
+                name: 'Return to Inbox now',
                 exact: true,
             })
             .click(),
@@ -1039,7 +1042,7 @@ test('workflows: settings and Appearance share preferences while the same draft 
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page
         .getByRole('navigation', { name: 'Settings', exact: true })
-        .getByRole('link', { name: 'Mail', exact: true })
+        .getByRole('link', { name: 'General', exact: true })
         .click();
     await expect(
         page.getByRole('radio', { name: 'Dark', exact: true }),

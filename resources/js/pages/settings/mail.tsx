@@ -408,15 +408,6 @@ export default function MailSettings({
                     )}
                 </span>
             </header>
-            <nav
-                className="mail-settings-sections"
-                aria-label="Mail settings sections"
-            >
-                <a href="#mail-general">General</a>
-                <a href="#mail-inbox">Inbox</a>
-                <a href="#mail-writing">Writing</a>
-                <a href="#mail-contacts">Contacts</a>
-            </nav>
             {error && (
                 <p className="mail-settings-error" role="alert">
                     {error}

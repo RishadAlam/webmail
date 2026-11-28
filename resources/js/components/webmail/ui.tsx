@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, type LucideIcon } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Check, X, type LucideIcon } from 'lucide-react';
 import { useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { PRODUCT_NAME, PRODUCT_BYLINE, PRODUCT_TITLE } from '@/lib/brand';
@@ -47,27 +48,37 @@ export function Sheet({
     children,
     side = 'right',
     branded = false,
+    scrim = true,
 }: {
     open: boolean;
     onClose: () => void;
     title: string;
     children: ReactNode;
-    side?: 'right' | 'left' | 'bottom';
+    side?: 'right' | 'left' | 'bottom' | 'popover' | 'search';
     branded?: boolean;
+    scrim?: boolean;
 }) {
     const returnFocus = useRef<HTMLElement | null>(null);
     return (
         <Dialog.Root
             open={open}
+            modal={scrim}
             onOpenChange={(value) => {
                 if (!value) onClose();
             }}
         >
             <Dialog.Portal>
-                <Dialog.Overlay className="sheet-overlay" />
+                {scrim && (
+                    <Dialog.Overlay
+                        className={`sheet-overlay ${side === 'popover' || side === 'search' ? 'sheet-overlay-clear' : ''}`}
+                    />
+                )}
                 <Dialog.Content
-                    className={`sheet sheet-${side}`}
+                    className={`sheet sheet-${side} ${scrim ? '' : 'sheet-panel'}`}
                     aria-describedby={undefined}
+                    onInteractOutside={
+                        scrim ? undefined : (event) => event.preventDefault()
+                    }
                     onOpenAutoFocus={() => {
                         returnFocus.current =
                             document.activeElement instanceof HTMLElement
@@ -112,4 +123,95 @@ export function Sheet({
             </Dialog.Portal>
         </Dialog.Root>
     );
+}
+
+export function Menu({
+    icon: Icon,
+    label,
+    children,
+    disabled,
+}: {
+    icon: LucideIcon;
+    label: string;
+    children: ReactNode;
+    disabled?: boolean;
+}) {
+    return (
+        <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger asChild disabled={disabled}>
+                <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={label}
+                    title={label}
+                >
+                    <Icon size={19} strokeWidth={1.7} />
+                </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                    className="menu-panel"
+                    align="start"
+                    sideOffset={4}
+                    collisionPadding={12}
+                >
+                    {children}
+                </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+    );
+}
+export function MenuItem({
+    icon: Icon,
+    children,
+    onSelect,
+    danger = false,
+}: {
+    icon?: LucideIcon;
+    children: ReactNode;
+    onSelect: () => void;
+    danger?: boolean;
+}) {
+    return (
+        <DropdownMenu.Item
+            className={`menu-item ${danger ? 'menu-danger' : ''}`}
+            onSelect={onSelect}
+        >
+            {Icon ? <Icon size={18} aria-hidden="true" /> : <span />}
+            {children}
+        </DropdownMenu.Item>
+    );
+}
+export function MenuCheck({
+    checked,
+    children,
+    onChange,
+}: {
+    checked: boolean | 'indeterminate';
+    children: ReactNode;
+    onChange: (checked: boolean) => void;
+}) {
+    return (
+        <DropdownMenu.CheckboxItem
+            className="menu-item"
+            checked={checked}
+            onCheckedChange={(value) => onChange(value === true)}
+            onSelect={(event) => event.preventDefault()}
+        >
+            <span className="menu-check" aria-hidden="true">
+                {checked === true ? <Check size={16} /> : checked ? '–' : ''}
+            </span>
+            {children}
+        </DropdownMenu.CheckboxItem>
+    );
+}
+export function MenuLabel({ children }: { children: ReactNode }) {
+    return (
+        <DropdownMenu.Label className="menu-label">
+            {children}
+        </DropdownMenu.Label>
+    );
+}
+export function MenuSeparator() {
+    return <DropdownMenu.Separator className="menu-separator" />;
 }
