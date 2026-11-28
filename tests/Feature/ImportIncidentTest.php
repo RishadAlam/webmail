@@ -149,7 +149,7 @@ class ImportIncidentTest extends TestCase
 
     public function test_delivery_event_incidents_resolve_after_acceptance_is_reconciled(): void
     {
-        $raw = json_encode(['type' => 'email.delivered', 'data' => ['email_id' => 'fictional-provider-id', 'to' => ['recipient@example.net']]], JSON_THROW_ON_ERROR);
+        $raw = json_encode(['type' => 'email.delivered', 'data' => ['email_id' => 'fictional-provider-id', 'to' => ['recipient@example.net'], 'tags' => ['webmail_intent' => 'fictional-pending-intent']]], JSON_THROW_ON_ERROR);
         $this->gateway->items = [[...$this->receipt('msg_fictional_event', $raw), 'kind' => 'event']];
         $this->assertSame(['imported' => 0, 'held' => 1], app(ImportService::class)->sync());
         $this->owner();
@@ -169,6 +169,22 @@ class ImportIncidentTest extends TestCase
         $this->assertSame('delivered', $intent->fresh()->status);
         $this->assertDatabaseCount('provider_events', 1);
         $this->assertDatabaseHas('import_incidents', ['receipt_id' => 'msg_fictional_event', 'status' => 'resolved']);
+    }
+
+    public function test_untagged_events_for_other_senders_on_the_provider_account_are_acknowledged_without_effect(): void
+    {
+        $events = [];
+        foreach (['email.delivered', 'email.bounced'] as $i => $type) {
+            $raw = json_encode(['type' => $type, 'data' => ['email_id' => "other-app-$i", 'to' => ['someone@example.net'], 'bounce' => ['type' => 'Permanent']]], JSON_THROW_ON_ERROR);
+            $events[] = [...$this->receipt("msg_other_app_$i", $raw), 'kind' => 'event'];
+        }
+        $this->gateway->items = $events;
+
+        $this->assertSame(['imported' => 0, 'held' => 0], app(ImportService::class)->sync());
+        $this->assertSame(['msg_other_app_0', 'msg_other_app_1'], $this->gateway->acknowledged);
+        $this->assertDatabaseCount('import_incidents', 0);
+        $this->assertDatabaseCount('provider_events', 0);
+        $this->assertDatabaseCount('suppressions', 0);
     }
 
     public function test_invalid_delivery_event_payloads_are_integrity_holds(): void

@@ -9,21 +9,30 @@ use Illuminate\Support\Facades\DB;
 
 class EventService
 {
-    /**  @param array<string, mixed> $item */
-    public function import(array $item): void
+    /**
+     * @param  array<string, mixed>  $item
+     * @return bool false when the event belongs to another sender on the same provider account
+     */
+    public function import(array $item): bool
     {
         $raw = base64_decode($item['raw'], true);
         if ($raw === false || ! hash_equals(hash('sha256', $raw), $item['checksum'])) {
             throw new \RuntimeException('Invalid event checksum.');
         }
         $event = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
-        DB::transaction(function () use ($item, $event) {
+
+        return DB::transaction(function () use ($item, $event) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             if (DB::table('provider_events')->where('id', $item['id'])->exists()) {
-                return;
+                return true;
             }
             $intent = SendIntent::where('provider_id', $event['data']['email_id'])->lockForUpdate()->first();
-            if (! $intent && is_string($event['data']['tags']['webmail_intent'] ?? null)) {
+            $tagged = is_string($event['data']['tags']['webmail_intent'] ?? null);
+            if (! $intent && ! $tagged) {
+                // Resend webhooks cover the whole account; every WebMail send carries this tag.
+                return false;
+            }
+            if (! $intent) {
                 $intent = SendIntent::whereKey($event['data']['tags']['webmail_intent'])->whereNull('provider_id')->whereIn('status', ['dispatching', 'uncertain'])->lockForUpdate()->first();
                 if ($intent) {
                     $intent->update(['provider_id' => $event['data']['email_id']]);
@@ -74,6 +83,8 @@ class EventService
                 Message::where('send_intent_id', $intent->id)->update(['delivery_status' => $aggregate]);
             }
             DB::table('provider_events')->insert(['id' => $item['id'], 'provider_id' => $event['data']['email_id'], 'type' => $event['type'], 'data' => json_encode(['status' => $status]), 'created_at' => now(), 'updated_at' => now()]);
+
+            return true;
         }, 3);
     }
 }

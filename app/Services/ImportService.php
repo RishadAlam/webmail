@@ -36,14 +36,14 @@ class ImportService
                 if (($item['kind'] ?? 'mail') === 'event') {
                     $this->receiptPayload($item);
                     try {
-                        app(EventService::class)->import($item);
+                        $applied = app(EventService::class)->import($item);
                     } catch (\JsonException) {
                         throw new ImportHeld(ImportIncidentCategory::ReceiptInvalid);
                     }
                     $committed = true;
                     $this->gateway->acknowledge($item['id'], $item['checksum']);
                     $incidents->resolve($item['id']);
-                    $imported++;
+                    $imported += (int) $applied;
 
                     continue;
                 }
