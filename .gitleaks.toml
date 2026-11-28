@@ -7,7 +7,10 @@ useDefault = true
 description = "Reviewed SHA-256 file provenance values, not credentials"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''(^|/)docs/review/production-source\.json$''', '''(^|/)docs/verification/[^/]+\.json$''']
+paths = [
+    '''(^|/)docs/review/production-source\.json$''',
+    '''(^|/)docs/verification/[^/]+\.json$''',
+]
 regexes = ['''^[a-f0-9]{64}$''']
 
 [[allowlists]]
