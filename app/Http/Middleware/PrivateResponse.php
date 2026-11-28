@@ -15,7 +15,8 @@ class PrivateResponse
         $response->headers->set('Cache-Control', 'no-store, private, max-age=0');
         $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Referrer-Policy', 'no-referrer');
+        // Laravel's back() and validation redirects need a same-origin Referer; other sites still get none.
+        $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
         if (! $response->headers->has('Content-Security-Policy')) {
             $nonce = Vite::cspNonce();

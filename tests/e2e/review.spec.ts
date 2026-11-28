@@ -547,3 +547,43 @@ test('review: Trash deletion requires explicit confirmation and releases only se
         page.getByRole('button', { name: /Open conversation: A few thoughts/ }),
     ).toBeVisible();
 });
+
+test('review: enabling two-factor after confirming the password stays on Security', async ({
+    page,
+}) => {
+    await login(page, 'signin@webmail.test');
+    await page.goto('/settings/security');
+    await page.getByLabel('Password', { exact: true }).fill('password');
+    await page
+        .getByRole('button', { name: 'Confirm password', exact: true })
+        .click();
+    await expect(page).toHaveURL(/settings\/security/);
+    try {
+        await page
+            .getByRole('button', { name: 'Enable 2FA', exact: true })
+            .click();
+        await expect(page).toHaveURL(/settings\/security/);
+        await expect(
+            page.getByRole('dialog', {
+                name: 'Enable two-factor authentication',
+            }),
+        ).toBeVisible();
+    } finally {
+        const status = await page.evaluate(async () => {
+            const token = decodeURIComponent(
+                document.cookie
+                    .split('; ')
+                    .find((row) => row.startsWith('XSRF-TOKEN='))
+                    ?.split('=')
+                    .slice(1)
+                    .join('=') ?? '',
+            );
+            const response = await fetch('/user/two-factor-authentication', {
+                method: 'DELETE',
+                headers: { 'X-XSRF-TOKEN': token, Accept: 'application/json' },
+            });
+            return response.status;
+        });
+        expect(status).toBeLessThan(400);
+    }
+});

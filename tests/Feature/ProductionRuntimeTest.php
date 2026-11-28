@@ -146,6 +146,13 @@ class ProductionRuntimeTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_private_pages_send_referrers_only_to_this_origin(): void
+    {
+        $this->get('/login')
+            ->assertHeader('Referrer-Policy', 'same-origin')
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+    }
+
     public function test_untrusted_proxy_headers_do_not_change_origin(): void
     {
         Route::get('/runtime-origin-test', fn (Request $request) => $request->getSchemeAndHttpHost());
