@@ -168,6 +168,12 @@ Open **Quick settings → View all themes** or **Settings → Themes**. Choose W
 
 Use **Settings → Security** to change your password and configure two-factor authentication. Themes and writing preferences are personal; mailbox labels and rules belong to the selected mailbox and are shared with its authorized members.
 
+## Sign in, recover a password and switch accounts
+
+- **Sign in** asks for your email, then your password, then a code from your authenticator app if you turned on 2-Step Verification. Tick **Don't ask again on this device** to skip the code on that browser for 30 days. **Settings → Security → Devices you trust** lists those browsers; remove one you no longer use. Changing or resetting your password removes the others.
+- **Forgot password?** sends a 6-digit code to your **recovery email**, and the code works for 10 minutes. Add the recovery email in **Settings → Security**; use an address outside WebMail, such as your Gmail, and enter the code it receives. An administrator can also set it in **Administration → People**. Without one, ask an administrator to reset your password. Resetting signs out your other devices and still asks for your 2-Step code at the next sign-in. Each code email counts toward the shared daily sending limit.
+- **Add another account** in the account menu signs you in to a second WebMail account in the same browser. Switch between them from the same menu. **Sign out of all accounts** signs every one of them out. Other open tabs show a notice and keep their unsent text until you reload them.
+
 ## Run the local demo
 
 The direct local profile serves its preview at `http://127.0.0.1:8000`. If it is already open, no installation commands are needed. To restart the existing installation, open a terminal in the project and run:
@@ -326,18 +332,18 @@ Attachments allow up to 10 files totaling 128 KiB of raw data, with PDF, PNG, JP
 
 ## Troubleshoot and maintain
 
-| Problem                                   | What to check                                                                                                                                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cannot sign in                            | Correct administrator-created address, active account, current password and required TOTP. There is no public signup or emailed password reset.                                |
-| Administration or Connections is denied   | Confirm the required role, enrolled MFA and current TOTP login. Connections is owner-only and requires password confirmation.                                                  |
-| Settings do not save                      | Check the network and session, then retry. A failed theme save restores the previous selection.                                                                                |
-| Unknown recipient / incoming mail missing | Check receiving DNS, routing to the right Worker, identical mail domains, directory sync, D1 capacity and Delivery import incidents. Do not erase spool records.               |
-| Worker URL is rejected                    | Use an HTTPS workers.dev origin, or the exact custom origin configured in `INGRESS_WORKER_URL`. No path, port, redirects or credentials.                                       |
-| Sending is disabled or held               | Check the sending flag, authorized From identity, verified domain, recipient quota, storage and fresh Resend usage. Saved credentials alone are insufficient.                  |
-| Send result is uncertain                  | Keep the draft and original send intent. Reconcile with provider evidence; do not repeatedly click Send or change idempotency keys.                                            |
-| Slow first page                           | A Free host may be waking. Refresh deliberately; do not add synthetic traffic to prevent sleep.                                                                                |
-| Blank/error page after deployment         | Check runtime logs for configuration errors, build assets, the canonical host, database TLS, applied migrations and the original `APP_KEY`. Do not enable public debug output. |
-| Offline                                   | Keep any unsaved composer open and reconnect. Mail and drafts are not stored for durable offline use.                                                                          |
+| Problem                                   | What to check                                                                                                                                                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cannot sign in                            | Correct administrator-created address, active account, current password and required TOTP. There is no public signup. **Forgot password?** sends a code to the account's recovery email; without one, an administrator resets the password. |
+| Administration or Connections is denied   | Confirm the required role, enrolled MFA and current TOTP login. Connections is owner-only and requires password confirmation.                                                                                                               |
+| Settings do not save                      | Check the network and session, then retry. A failed theme save restores the previous selection.                                                                                                                                             |
+| Unknown recipient / incoming mail missing | Check receiving DNS, routing to the right Worker, identical mail domains, directory sync, D1 capacity and Delivery import incidents. Do not erase spool records.                                                                            |
+| Worker URL is rejected                    | Use an HTTPS workers.dev origin, or the exact custom origin configured in `INGRESS_WORKER_URL`. No path, port, redirects or credentials.                                                                                                    |
+| Sending is disabled or held               | Check the sending flag, authorized From identity, verified domain, recipient quota, storage and fresh Resend usage. Saved credentials alone are insufficient.                                                                               |
+| Send result is uncertain                  | Keep the draft and original send intent. Reconcile with provider evidence; do not repeatedly click Send or change idempotency keys.                                                                                                         |
+| Slow first page                           | A Free host may be waking. Refresh deliberately; do not add synthetic traffic to prevent sleep.                                                                                                                                             |
+| Blank/error page after deployment         | Check runtime logs for configuration errors, build assets, the canonical host, database TLS, applied migrations and the original `APP_KEY`. Do not enable public debug output.                                                              |
+| Offline                                   | Keep any unsaved composer open and reconnect. Mail and drafts are not stored for durable offline use.                                                                                                                                       |
 
 Back up PostgreSQL and retain the original encryption key separately in owner-controlled encrypted storage. Test restoration into a separate empty database with sending disabled before relying on a backup. Accepted D1 data and uncertain provider outcomes need reconciliation after recovery. The [deployment and backup runbook](DEPLOYMENT.md) contains the commands, startup guards and release gates.
 

@@ -41,6 +41,7 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('/admin/people/{user}', [AdminController::class, 'toggleUser'])->middleware('throttle:10,1,admin-toggle');
     Route::post('/admin/people/{user}/revoke-sessions', [AdminController::class, 'revokeSessions'])->middleware('throttle:10,1,admin-revoke');
     Route::put('/admin/people/{user}/password', [AdminController::class, 'resetPassword'])->middleware('throttle:10,1,admin-reset');
+    Route::put('/admin/people/{user}/recovery-email', [AdminController::class, 'recoveryEmail'])->middleware('throttle:10,1,admin-reset');
     Route::post('/admin/mailboxes', [AdminMailboxController::class, 'store'])->middleware('throttle:10,1,admin-mailbox');
     Route::patch('/admin/mailboxes/{mailbox}/quota', [AdminMailboxController::class, 'quota'])->middleware('throttle:10,1,admin-mailbox');
     Route::post('/admin/mailboxes/{mailbox}/aliases', [AdminMailboxController::class, 'addAlias'])->middleware('throttle:10,1,admin-mailbox');
@@ -55,6 +56,7 @@ Route::middleware(['auth'])->group(function () {
 });
 
 require __DIR__.'/settings.php';
+require __DIR__.'/accounts.php';
 require __DIR__.'/organization.php';
 require __DIR__.'/mail-settings.php';
 require __DIR__.'/attachments.php';

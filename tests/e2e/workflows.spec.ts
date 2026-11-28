@@ -1,3 +1,4 @@
+import { signIn } from './fixtures/sign-in';
 import {
     chmodSync,
     existsSync,
@@ -239,13 +240,7 @@ test.beforeAll(async ({ browser }, info) => {
         const page = await context.newPage();
         await page.goto('/mail');
         if (new URL(page.url()).pathname === '/login') {
-            await page
-                .getByLabel('Email address', { exact: true })
-                .fill('mira@webmail.test');
-            await page.getByLabel('Password', { exact: true }).fill('password');
-            await page
-                .getByRole('button', { name: 'Sign in', exact: true })
-                .click();
+            await signIn(page, 'mira@webmail.test', 'password');
         }
         await expect(
             page.getByRole('heading', { name: 'Inbox', exact: true }),
@@ -1690,9 +1685,7 @@ test('help: setup and deployment guides work signed out and reflow on small scre
     try {
         await page.context().clearCookies();
         await page.goto('/login');
-        await page
-            .getByRole('link', { name: 'Setup guide', exact: true })
-            .click();
+        await page.getByRole('link', { name: 'Help', exact: true }).click();
         await expect(
             page.getByRole('heading', { name: 'Set up WebMail', exact: true }),
         ).toBeVisible();

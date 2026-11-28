@@ -15,6 +15,10 @@ void createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'auth/login':
+            case name === 'auth/two-factor-challenge':
+            case name === 'auth/forgot-password':
+            case name === 'auth/forgot-password-code':
+            case name === 'auth/reset-password':
             case name === 'welcome':
             case name.startsWith('help/'):
                 return null;

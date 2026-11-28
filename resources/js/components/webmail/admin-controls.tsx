@@ -16,6 +16,7 @@ export type AdminPerson = {
     role: string;
     active: boolean;
     two_factor_confirmed_at: string | null;
+    recovery_email_verified_at?: string | null;
 };
 export type AdminMailbox = Mailbox & {
     members: (AdminPerson & { can_send: boolean })[];
@@ -668,6 +669,50 @@ export function PersonAccess({ person }: { person: AdminPerson }) {
                     onSubmit={async (event) => {
                         event.preventDefault();
                         const form = event.currentTarget;
+                        const email = new FormData(form).get('recovery_email');
+                        setBusy(true);
+                        setMessage('');
+                        try {
+                            const result = await api<{ message: string }>(
+                                `/admin/people/${person.id}/recovery-email`,
+                                'PUT',
+                                { email },
+                            );
+                            form.reset();
+                            setMessage(result.message);
+                            router.reload();
+                        } catch (cause) {
+                            setMessage((cause as Error).message);
+                        } finally {
+                            setBusy(false);
+                        }
+                    }}
+                >
+                    <h3>Recovery email</h3>
+                    <p>
+                        {person.recovery_email_verified_at
+                            ? 'Set. Forgot password sends a code there. Enter a new address to replace it.'
+                            : 'Not set. Without one, this person needs you to reset a forgotten password.'}
+                    </p>
+                    <label>
+                        Personal email address, such as their Gmail
+                        <input
+                            name="recovery_email"
+                            type="email"
+                            autoComplete="off"
+                            maxLength={254}
+                            required
+                        />
+                    </label>
+                    <button className="secondary" disabled={busy}>
+                        Save recovery email
+                    </button>
+                </form>
+                <form
+                    className="admin-form admin-subsection"
+                    onSubmit={async (event) => {
+                        event.preventDefault();
+                        const form = event.currentTarget;
                         const data = new FormData(form);
                         setBusy(true);
                         setMessage('');
@@ -712,7 +757,7 @@ export function PersonAccess({ person }: { person: AdminPerson }) {
                             name="password"
                             type="password"
                             autoComplete="new-password"
-                            minLength={12}
+                            minLength={8}
                             maxLength={128}
                             required
                         />
@@ -723,7 +768,7 @@ export function PersonAccess({ person }: { person: AdminPerson }) {
                             name="password_confirmation"
                             type="password"
                             autoComplete="new-password"
-                            minLength={12}
+                            minLength={8}
                             maxLength={128}
                             required
                         />

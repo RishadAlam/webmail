@@ -169,7 +169,7 @@ rtk proxy docker run --rm --env-file /secure/webmail/production.env --entrypoint
 rtk proxy docker run --rm --env-file /secure/webmail/production.env --entrypoint php webmail:reviewed artisan migrate --force --no-interaction
 ```
 
-After the first deploy, for an empty installation only, the owner runs the bootstrap command in a private interactive terminal: cPanel **Terminal** (`cd ~/webmail && php artisan webmail:bootstrap-owner`) if the host has it, or the container image on the owner's machine. Verify ownership of the entered email address first; the CLI records it as owner-verified and sends no verification message. The password is hidden, has no command-line/environment option, and requires at least 16 characters with mixed case, a number and a symbol. There is no public installation-claim route or default production password.
+After the first deploy, for an empty installation only, the owner runs the bootstrap command in a private interactive terminal: cPanel **Terminal** (`cd ~/webmail && php artisan webmail:bootstrap-owner`) if the host has it, or the container image on the owner's machine. Verify ownership of the entered email address first; the CLI records it as owner-verified and sends no verification message. The password is hidden, has no command-line/environment option, and requires at least 8 characters and rejects passwords known from data breaches. There is no public installation-claim route or default production password.
 
 ```sh
 rtk proxy docker run --rm -it --env-file /secure/webmail/production.env --entrypoint php webmail:reviewed artisan webmail:bootstrap-owner

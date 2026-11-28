@@ -17,7 +17,7 @@ class OwnerBootstrapTest extends TestCase
         $this->artisan('webmail:bootstrap-owner')
             ->expectsQuestion('Owner name', 'Fictional Owner')
             ->expectsQuestion('Owner email', 'owner@example.test')
-            ->expectsQuestion('Password (16+ characters; mixed case, number and symbol)', 'Fixture-Owner-Password-42!')
+            ->expectsQuestion('Password (at least 8 characters)', 'Fixture-Owner-Password-42!')
             ->expectsQuestion('Confirm password', 'Fixture-Owner-Password-42!')
             ->assertSuccessful();
     }
@@ -63,7 +63,7 @@ class OwnerBootstrapTest extends TestCase
         $this->artisan('webmail:bootstrap-owner')
             ->expectsQuestion('Owner name', 'Fictional Owner')
             ->expectsQuestion('Owner email', 'owner@example.test')
-            ->expectsQuestion('Password (16+ characters; mixed case, number and symbol)', 'short')
+            ->expectsQuestion('Password (at least 8 characters)', 'short')
             ->expectsQuestion('Confirm password', 'short')
             ->assertFailed();
         $this->assertDatabaseCount('users', 0);

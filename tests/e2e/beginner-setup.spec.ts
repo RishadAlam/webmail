@@ -1,3 +1,4 @@
+import { signIn, enterCode } from './fixtures/sign-in';
 import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
@@ -11,13 +12,8 @@ test('beginner connections explain each field and keep typed values when opening
 }) => {
     test.setTimeout(90000);
     await page.goto('/login');
-    await page
-        .getByLabel('Email address', { exact: true })
-        .fill('owner@webmail.test');
-    await page.getByLabel('Password', { exact: true }).fill('password');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByLabel('Six-digit code').fill(await fixtureTotp());
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await signIn(page, 'owner@webmail.test', 'password');
+    await enterCode(page, await fixtureTotp());
     await expect(page).toHaveURL(/\/mail/);
     await page.goto('/admin/connection-settings');
     if (page.url().includes('confirm-password')) {

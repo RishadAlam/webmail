@@ -1,3 +1,4 @@
+import { signIn, enterCode } from './fixtures/sign-in';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { fixtureTotp } from './fixtures/totp';
@@ -20,9 +21,7 @@ async function login(
         return;
     }
     await page.goto('/login');
-    await page.getByLabel('Email address', { exact: true }).fill(email);
-    await page.getByLabel('Password', { exact: true }).fill('password');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await signIn(page, email, 'password');
     await expect(page).toHaveURL(
         email.startsWith('owner') ? /two-factor-challenge/ : /\/mail/,
     );
@@ -119,19 +118,18 @@ test('review: branded MFA fields are labeled and recovery is reachable', async (
     await expect(
         page.getByLabel('WebMail by Hookstack', { exact: true }),
     ).toBeVisible();
-    await expect(page.getByLabel('Six-digit code')).toHaveAttribute(
-        'autocomplete',
-        'one-time-code',
-    );
+    await expect(
+        page.getByLabel('Enter code', { exact: true }),
+    ).toHaveAttribute('autocomplete', 'one-time-code');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page
         .getByRole('button', {
-            name: 'login using a recovery code',
+            name: 'Try another way',
             exact: true,
         })
         .click();
     await expect(
-        page.getByLabel('Recovery code', { exact: true }),
+        page.getByLabel('Enter a recovery code', { exact: true }),
     ).toBeVisible();
     await page.getByRole('link', { name: 'Use another account' }).click();
     await expect(page).toHaveURL(/login/);
@@ -356,8 +354,7 @@ test('review: owner manages aliases, quotas, directory and masked connections on
     test.setTimeout(90000);
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page, 'owner@webmail.test');
-    await page.getByLabel('Six-digit code').fill(await fixtureTotp());
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await enterCode(page, await fixtureTotp());
     await expect(page).toHaveURL(/\/mail/);
     await page.goto('/admin?section=Mailboxes');
     await expect(

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -25,18 +26,36 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
+ * @property string|null $recovery_email
+ * @property Carbon|null $recovery_email_verified_at
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'recovery_email'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     protected $attributes = ['active' => true, 'role' => 'member'];
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /** @return HasMany<TrustedDevice, $this> */
+    public function trustedDevices(): HasMany
+    {
+        return $this->hasMany(TrustedDevice::class);
+    }
+
+    public function maskedRecoveryEmail(): ?string
+    {
+        if (! $this->recovery_email || ! $this->recovery_email_verified_at) {
+            return null;
+        }
+        [$local, $domain] = explode('@', $this->recovery_email, 2);
+
+        return mb_substr($local, 0, 2).str_repeat('•', max(1, mb_strlen($local) - 2)).'@'.$domain;
+    }
 
     /** @return BelongsToMany<Mailbox, $this> */
     public function mailboxes(): BelongsToMany
@@ -51,6 +70,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'active' => 'boolean',
             'preferences' => 'array',
             'password' => 'hashed',
+            'recovery_email' => 'encrypted',
+            'recovery_email_verified_at' => 'datetime',
             /* @chisel-2fa */
             'two_factor_confirmed_at' => 'datetime',
             /* @end-chisel-2fa */

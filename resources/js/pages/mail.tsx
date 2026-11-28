@@ -33,6 +33,7 @@ import {
     Star,
     Tag,
     Trash2,
+    UserPlus,
     TriangleAlert,
     X,
 } from 'lucide-react';
@@ -166,6 +167,92 @@ export default function MailPage(props: MailProps) {
         );
     };
     const back = () => visit(listUrl());
+    const accounts = (
+        (
+            page.props.auth as {
+                accounts?: { id: number; name: string; email: string }[];
+            }
+        ).accounts ?? []
+    ).filter((item) => item.id !== user.id);
+    const leaveAccount = (url: string) => {
+        void compose.close().then((ok) => {
+            if (!ok) return;
+            router.clearHistory();
+            router.post(
+                url,
+                {},
+                {
+                    onSuccess: () => {
+                        new BroadcastChannel('webmail-account').postMessage(
+                            'changed',
+                        );
+                        window.location.assign(
+                            url === '/logout' || url === '/accounts/add'
+                                ? '/login'
+                                : '/mail',
+                        );
+                    },
+                },
+            );
+        });
+    };
+    useEffect(() => {
+        const channel = new BroadcastChannel('webmail-account');
+        channel.onmessage = () =>
+            setToast({
+                message:
+                    'You switched accounts or signed out in another tab. Reload this tab to continue.',
+                error: true,
+            });
+        return () => channel.close();
+    }, []);
+    const lastSync = useRef(0);
+    const syncMail = async (mode: 'manual' | 'auto') => {
+        if (mode === 'manual') setBusy(true);
+        lastSync.current = Date.now();
+        try {
+            const result = await api<{
+                imported: number;
+                held: number;
+                simulated: boolean;
+            }>('/sync', 'POST');
+            if (mode === 'manual' || result.imported > 0)
+                router.reload({ only: ['messages', 'counts', 'mailbox'] });
+            if (mode === 'manual')
+                setToast({
+                    message: result.simulated
+                        ? 'Local inbox refreshed. No live provider connected.'
+                        : result.imported === 0
+                          ? 'No new mail'
+                          : result.imported === 1
+                            ? '1 new message'
+                            : `${result.imported} new messages`,
+                });
+        } catch (cause) {
+            if (mode === 'manual')
+                setToast({ message: (cause as Error).message, error: true });
+        } finally {
+            if (mode === 'manual') setBusy(false);
+        }
+    };
+    useEffect(() => {
+        if (!mailbox) return;
+        const interval = 75_000;
+        const tick = () => {
+            if (
+                document.visibilityState === 'visible' &&
+                navigator.onLine &&
+                Date.now() - lastSync.current >= interval
+            )
+                void syncMail('auto');
+        };
+        const timer = window.setInterval(tick, 15_000);
+        document.addEventListener('visibilitychange', tick);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', tick);
+        };
+    }, [mailbox?.id]);
     const rememberMail = () =>
         navigationState.remember({
             url: page.url,
@@ -1149,35 +1236,7 @@ export default function MailPage(props: MailProps) {
                                 icon={RefreshCw}
                                 label="Refresh mail"
                                 disabled={busy}
-                                onClick={() => {
-                                    setBusy(true);
-                                    void api<{
-                                        imported: number;
-                                        held: number;
-                                        simulated: boolean;
-                                    }>('/sync', 'POST')
-                                        .then((result) => {
-                                            setToast({
-                                                message: result.simulated
-                                                    ? 'Local inbox refreshed. No live provider connected.'
-                                                    : `${result.imported} imported · ${result.held} awaiting recovery`,
-                                            });
-                                            router.reload({
-                                                only: [
-                                                    'messages',
-                                                    'counts',
-                                                    'mailbox',
-                                                ],
-                                            });
-                                        })
-                                        .catch((e) =>
-                                            setToast({
-                                                message: e.message,
-                                                error: true,
-                                            }),
-                                        )
-                                        .finally(() => setBusy(false));
-                                }}
+                                onClick={() => void syncMail('manual')}
                             />
                             <div className="filter-buttons">
                                 <button
@@ -1282,25 +1341,7 @@ export default function MailPage(props: MailProps) {
                         className="nav-item"
                         onClick={() => {
                             setDrawer(false);
-                            void api<{
-                                imported: number;
-                                held: number;
-                                simulated: boolean;
-                            }>('/sync', 'POST')
-                                .then((r) => {
-                                    setToast({
-                                        message: r.simulated
-                                            ? 'Local simulator checked · no live connection'
-                                            : `${r.imported} imported · ${r.held} held for review`,
-                                    });
-                                    router.reload();
-                                })
-                                .catch((e) =>
-                                    setToast({
-                                        message: e.message,
-                                        error: true,
-                                    }),
-                                );
+                            void syncMail('manual');
                         }}
                     >
                         <RefreshCw size={19} />
@@ -1532,6 +1573,33 @@ export default function MailPage(props: MailProps) {
                         {box.id === mailbox?.id && <Check size={17} />}
                     </Link>
                 ))}
+                <h3>Accounts</h3>
+                {accounts.map((item) => (
+                    <button
+                        type="button"
+                        className="mailbox-option account-option"
+                        key={item.id}
+                        onClick={() =>
+                            leaveAccount(`/accounts/${item.id}/switch`)
+                        }
+                    >
+                        <span className="account-avatar account-avatar-small">
+                            {initials(item.name)}
+                        </span>
+                        <span>
+                            {item.name}
+                            <small>{item.email}</small>
+                        </span>
+                    </button>
+                ))}
+                <button
+                    type="button"
+                    className="mailbox-option account-option"
+                    onClick={() => leaveAccount('/accounts/add')}
+                >
+                    <UserPlus size={19} />
+                    <span>Add another account</span>
+                </button>
                 <div className="account-links">
                     <Link href="/settings/mail" onClick={rememberMail}>
                         Mail settings
@@ -1546,26 +1614,11 @@ export default function MailPage(props: MailProps) {
                     )}
                     <button
                         className="secondary"
-                        onClick={() => {
-                            void compose.close().then((ok) => {
-                                if (ok) {
-                                    router.clearHistory();
-                                    router.post(
-                                        '/logout',
-                                        {},
-                                        {
-                                            onSuccess: () => {
-                                                window.location.assign(
-                                                    '/login',
-                                                );
-                                            },
-                                        },
-                                    );
-                                }
-                            });
-                        }}
+                        onClick={() => leaveAccount('/logout')}
                     >
-                        Sign out
+                        {accounts.length
+                            ? 'Sign out of all accounts'
+                            : 'Sign out'}
                     </button>
                 </div>
             </Sheet>

@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Models\TrustedDevice;
+use App\Services\SignedInAccounts;
+use App\Services\TrustedDevices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -44,6 +47,13 @@ class SecurityController extends Controller
                 : [],
             /* @end-chisel-passkeys */
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'recoveryEmail' => $request->user()->recovery_email_verified_at ? $request->user()->recovery_email : null,
+            'webmailDomain' => config('webmail.domain'),
+            'trustedDevices' => $request->user()->trustedDevices()->where('expires_at', '>', now())->latest('last_used_at')->get()
+                ->map(fn (TrustedDevice $device) => [
+                    'id' => $device->id, 'label' => $device->label, 'current' => app(TrustedDevices::class)->isCurrent($request, $device),
+                    'last_used_at' => $device->last_used_at?->toIso8601String(), 'expires_at' => $device->expires_at->toIso8601String(),
+                ])->values()->all(),
         ];
 
         /* @chisel-2fa */
@@ -74,7 +84,9 @@ class SecurityController extends Controller
                 ->where('user_id', $request->user()->getAuthIdentifier())
                 ->where('id', '!=', $request->session()->getId())
                 ->delete();
+            app(TrustedDevices::class)->forgetOthers($request, $request->user());
         });
+        app(SignedInAccounts::class)->remember($request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated. Other sessions have been signed out.')]);
 

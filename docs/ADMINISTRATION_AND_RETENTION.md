@@ -4,7 +4,7 @@ The administrator endpoints require an active owner/administrator with confirmed
 
 Routine access changes are limited to other members. The owner, acting administrator, and other administrators cannot be suspended, have their password reset, have sessions revoked, or receive mailbox membership through these controls. Membership changes specify the member and `can_send` permission explicitly and are audited. Creating a shared mailbox requires an explicit active member; the acting administrator does not become a member implicitly. There is no impersonation or MFA-reset endpoint.
 
-Password resets verify the administrator's current password on the server, require a confirmed new password of 12–128 characters, rotate remembered sign-ins, and revoke the member's database sessions. Mail, drafts, passkeys, and authenticator/recovery data remain intact. No credentials are returned or written to audit records. Owner recovery remains an operator procedure, not a reusable bootstrap shortcut.
+Password resets verify the administrator's current password on the server, require a confirmed new password of 8–128 characters, rotate remembered sign-ins and trusted devices, and revoke the member's database sessions. Mail, drafts, passkeys, and authenticator/recovery data remain intact. No credentials are returned or written to audit records. Owner recovery remains an operator procedure, not a reusable bootstrap shortcut.
 
 ## Mailbox and address limits
 

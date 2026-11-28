@@ -538,11 +538,11 @@ export default function Admin(props: Props) {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
-                            minLength={12}
+                            minLength={8}
                             autoComplete="new-password"
                         />
                         <small>
-                            At least 12 characters. Share securely outside
+                            At least 8 characters. Share securely outside
                             WebMail.
                         </small>
                     </label>

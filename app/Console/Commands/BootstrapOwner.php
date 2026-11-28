@@ -23,7 +23,7 @@ class BootstrapOwner extends Command
             }
             $name = (string) $this->ask('Owner name');
             $email = (string) $this->ask('Owner email');
-            $password = (string) $this->secret('Password (16+ characters; mixed case, number and symbol)', false);
+            $password = (string) $this->secret('Password (at least 8 characters)', false);
             $confirmation = (string) $this->secret('Confirm password', false);
             $bootstrap->create($name, $email, $password, $confirmation);
             unset($password, $confirmation);

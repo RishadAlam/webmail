@@ -1,6 +1,8 @@
 import { Form, Head } from '@inertiajs/react';
 import { useRef } from 'react';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
+import type { TrustedDevice } from '@/components/account-recovery';
+import { RecoveryEmail, TrustedDevices } from '@/components/account-recovery';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
@@ -19,6 +21,9 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
+    recoveryEmail: string | null;
+    webmailDomain: string;
+    trustedDevices: TrustedDevice[];
 } /* @chisel-passkeys */ & ManagePasskeysProps /* @end-chisel-passkeys */ /* @chisel-2fa */ &
     ManageTwoFactorProps; /* @end-chisel-2fa */
 
@@ -36,7 +41,7 @@ export default function Security(props: Props) {
                 <Heading
                     variant="small"
                     title="Update password"
-                    description="Ensure your account is using a long, random password to stay secure"
+                    description="Use 8 or more characters. A longer password is harder to guess."
                 />
 
                 <Form
@@ -128,6 +133,11 @@ export default function Security(props: Props) {
                 </Form>
             </div>
 
+            <RecoveryEmail
+                recoveryEmail={props.recoveryEmail}
+                webmailDomain={props.webmailDomain}
+            />
+
             {/* @chisel-2fa */}
             <ManageTwoFactor
                 canManageTwoFactor={props.canManageTwoFactor}
@@ -142,6 +152,8 @@ export default function Security(props: Props) {
                 passkeys={props.passkeys}
             />
             {/* @end-chisel-passkeys */}
+
+            <TrustedDevices devices={props.trustedDevices} />
         </>
     );
 }

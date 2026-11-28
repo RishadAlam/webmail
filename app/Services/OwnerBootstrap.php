@@ -31,7 +31,7 @@ class OwnerBootstrap
         ], [
             'name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email:rfc', 'max:254'],
-            'password' => ['required', 'string', 'max:128', 'confirmed', Password::min(16)->letters()->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', 'confirmed', Password::default()],
         ])->validate();
 
         return DB::transaction(function () use ($data) {

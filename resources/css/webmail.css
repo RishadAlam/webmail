@@ -3029,3 +3029,21 @@ progress::-moz-progress-bar {
     display: inline-block;
     padding: 10px 0;
 }
+.account-option {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 8px;
+}
+.account-option:hover {
+    background: var(--hover);
+}
+.account-avatar-small {
+    width: 32px;
+    height: 32px;
+    font-size: 0.8125rem;
+}

@@ -14,6 +14,7 @@ use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 
 class AdminController extends Controller
@@ -24,7 +25,7 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
 
-        return Inertia::render('admin', ['people' => User::select(['id', 'name', 'email', 'role', 'active', 'two_factor_confirmed_at'])->get(),
+        return Inertia::render('admin', ['people' => User::select(['id', 'name', 'email', 'role', 'active', 'two_factor_confirmed_at', 'recovery_email_verified_at'])->get(),
             'mailboxes' => Mailbox::with(['users' => fn ($query) => $query->select(['users.id', 'name', 'email', 'role', 'active'])])->get()
                 ->map(fn (Mailbox $box) => [
                     ...$box->only(['id', 'name', 'email', 'quota_bytes', 'used_bytes']),
@@ -44,7 +45,7 @@ class AdminController extends Controller
     public function createUser(Request $request, AdminMailboxes $administration): mixed
     {
         $this->authorizeAdmin($request);
-        $data = $request->validate(['name' => 'required|string|max:80', 'address' => ['required', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/'], 'password' => 'required|string|min:12|max:128']);
+        $data = $request->validate(['name' => 'required|string|max:80', 'address' => ['required', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/'], 'password' => ['required', 'string', Password::default()]]);
         $administration->createMember($request->user(), $data);
 
         return response()->json(['message' => 'User created. Receiving is pending recipient-directory synchronization.'], 201);
@@ -95,10 +96,21 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         $data = $request->validate([
             'current_password' => 'required|string|current_password',
-            'password' => 'required|string|min:12|max:128|confirmed',
+            'password' => ['required', 'string', Password::default(), 'confirmed'],
         ]);
         $administration->revokeSessions($request->user(), $user, $data['password']);
 
         return response()->json(['ok' => true, 'message' => 'Member password reset and sessions revoked. Existing mail and two-factor authentication are retained.']);
+    }
+
+    public function recoveryEmail(Request $request, User $user, AdminMailboxes $administration): mixed
+    {
+        $this->authorizeAdmin($request);
+        $email = $request->validate(['email' => 'nullable|email:rfc|max:254'])['email'] ?? null;
+        $email = $email === null ? null : mb_strtolower(trim($email));
+        abort_if($email !== null && str_ends_with($email, '@'.mb_strtolower((string) config('webmail.domain'))), 422, 'Use an address outside WebMail, such as their Gmail.');
+        $administration->recoveryEmail($request->user(), $user, $email);
+
+        return response()->json(['ok' => true, 'message' => $email === null ? 'Recovery email removed.' : 'Recovery email saved. They can now reset a forgotten password.']);
     }
 }

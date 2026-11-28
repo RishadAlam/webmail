@@ -1,3 +1,4 @@
+import { enterCode, signIn } from './fixtures/sign-in';
 import { existsSync } from 'node:fs';
 import { fixtureTotp } from './fixtures/totp';
 import { createServer, request } from 'node:http';
@@ -12,11 +13,7 @@ test.beforeAll(async ({ browser }) => {
     });
     const page = await context.newPage();
     await page.goto('http://127.0.0.1:8010/login');
-    await page
-        .getByLabel('Email address', { exact: true })
-        .fill('mira@webmail.test');
-    await page.getByLabel('Password', { exact: true }).fill('password');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await signIn(page, 'mira@webmail.test', 'password');
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
     ).toBeVisible();
@@ -448,15 +445,10 @@ test('mobile owner can create and suspend a local account, usage is honest', asy
     });
     const page = await context.newPage();
     await page.goto('http://127.0.0.1:8010/login');
-    await page
-        .getByLabel('Email address', { exact: true })
-        .fill('owner@webmail.test');
-    await page.getByLabel('Password', { exact: true }).fill('password');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await signIn(page, 'owner@webmail.test', 'password');
     await expect(page).toHaveURL(/two-factor-challenge/);
     // Fixed fictional seed secret, never a provider or production credential.
-    await page.locator('input[name="code"]').fill(await fixtureTotp());
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await enterCode(page, await fixtureTotp());
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
     ).toBeVisible();
@@ -534,20 +526,15 @@ test('logout invalidates private history and account switching isolates mail', a
     });
     await expect(page).toHaveURL(/login/);
     await expect(
-        page.getByRole('button', { name: 'Sign in', exact: true }),
+        page.getByRole('heading', { name: 'Sign in', exact: true }),
     ).toBeVisible();
     await expect(
         page.getByRole('heading', {
             name: 'A few thoughts on the new collection',
         }),
     ).not.toBeVisible();
-    await page
-        .getByLabel('Email address', { exact: true })
-        .fill('owner@webmail.test');
-    await page.getByLabel('Password', { exact: true }).fill('password');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.locator('input[name="code"]').fill(await fixtureTotp());
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await signIn(page, 'owner@webmail.test', 'password');
+    await enterCode(page, await fixtureTotp());
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
     ).toBeVisible();

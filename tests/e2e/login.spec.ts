@@ -1,3 +1,4 @@
+import { signIn } from './fixtures/sign-in';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -7,73 +8,51 @@ test.beforeEach(async ({ page }) => {
     await page.goto('/login');
 });
 
-test('password visibility works by keyboard and resets when signing in', async ({
+test('sign-in asks for the email first, then the password, and keeps the account visible', async ({
     page,
 }) => {
-    const email = page.getByLabel('Email address', { exact: true });
-    const password = page.getByLabel('Password', { exact: true });
+    const email = page.getByLabel('Email', { exact: true });
+    await expect(email).toBeFocused();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(email).toHaveAccessibleDescription('Enter an email address');
+    await email.fill('not-an-address');
+    await email.press('Enter');
+    await expect(email).toHaveAccessibleDescription(
+        'Enter a valid email address',
+    );
     await email.fill('signin@webmail.test');
-    await email.press('Tab');
+    await email.press('Enter');
+
+    await expect(
+        page.getByRole('heading', { name: 'Welcome', exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('button', {
+            name: /signin@webmail\.test.*use a different account/,
+        }),
+    ).toBeVisible();
+    const password = page.getByLabel('Enter your password', { exact: true });
     await expect(password).toBeFocused();
     await password.fill('password');
-    await password.press('Tab');
-    const show = page.getByRole('button', {
-        name: 'Show password',
-        exact: true,
-    });
-    await expect(show).toBeFocused();
-    await show.press('Enter');
+    await page.getByRole('checkbox', { name: 'Show password' }).check();
     await expect(password).toHaveAttribute('type', 'text');
-    await expect(password).toHaveValue('password');
-    await expect(page).toHaveURL(/\/login$/);
-    await page.getByRole('button', { name: 'Hide password' }).press('Enter');
+    await page.getByRole('checkbox', { name: 'Show password' }).uncheck();
     await expect(password).toHaveAttribute('type', 'password');
-    await page.getByRole('button', { name: 'Show password' }).click();
-
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    await page.route('**/login', async (route) => {
-        if (route.request().method() === 'POST') await gate;
-        await route.continue();
-    });
-    try {
-        await page
-            .getByRole('button', { name: 'Sign in', exact: true })
-            .click();
-        await expect(
-            page.getByRole('button', { name: 'Signing in' }),
-        ).toBeDisabled();
-        await expect(password).toHaveAttribute('type', 'password');
-        await expect(
-            page.getByRole('button', { name: 'Show password' }),
-        ).toBeDisabled();
-    } finally {
-        release();
-    }
+    await password.press('Enter');
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
     ).toBeVisible();
 });
 
-test('failed sign-in keeps the email, announces the error, and supports retry', async ({
+test('a wrong password is announced on the password field and can be retried', async ({
     page,
-}, info) => {
-    const email = page.getByLabel('Email address', { exact: true });
-    const password = page.getByLabel('Password', { exact: true });
-    await email.fill('signin@webmail.test');
-    await password.fill('incorrect-fictional-password');
-    await password.press('Enter');
+}) => {
+    await signIn(page, 'signin@webmail.test', 'incorrect-fictional-password');
+    const password = page.getByLabel('Enter your password', { exact: true });
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(email).toHaveValue('signin@webmail.test');
-    await expect(email).toHaveAttribute('aria-invalid', 'true');
-    await expect(email).toHaveAccessibleDescription(/credentials/i);
-    await expect(email).toBeFocused();
-    await page.screenshot({
-        path: info.outputPath('login-error.png'),
-        animations: 'disabled',
-    });
+    await expect(password).toHaveAttribute('aria-invalid', 'true');
+    await expect(password).toHaveAccessibleDescription(/credentials/i);
+    await expect(password).toBeFocused();
     await password.fill('password');
     await password.press('Enter');
     await expect(
@@ -81,55 +60,76 @@ test('failed sign-in keeps the email, announces the error, and supports retry', 
     ).toBeVisible();
 });
 
-test('forgot password explains managed recovery without submitting or losing sign-in details', async ({
+test('forgot password goes to account recovery with the email kept and reveals no account details', async ({
     page,
-}, info) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    const email = page.getByLabel('Email address', { exact: true });
-    const password = page.getByLabel('Password', { exact: true });
-    await email.fill('signin@webmail.test');
-    await password.fill('password');
-    const submitted: string[] = [];
-    page.on('request', (request) => {
-        if (request.method() === 'POST') submitted.push(request.url());
-    });
-
-    await page.getByRole('button', { name: 'Show password' }).focus();
-    await page.keyboard.press('Tab');
-    const forgot = page.getByText('Forgot password?', { exact: true });
-    await expect(forgot).toBeFocused();
-    await forgot.press('Enter');
-    const recovery = page.getByRole('region', { name: 'Password recovery' });
-    await expect(recovery).toBeVisible();
-    await expect(recovery).toContainText(/administrator/);
-    await expect(recovery).toContainText(/reset links by email/i);
-    await expect(email).toHaveValue('signin@webmail.test');
-    await expect(password).toHaveValue('password');
-    await expect(page).toHaveURL(/\/login$/);
-    expect(submitted).toEqual([]);
+}) => {
+    await page.getByLabel('Email', { exact: true }).fill('signin@webmail.test');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Account recovery', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel('Email', { exact: true })).toHaveValue(
+        'signin@webmail.test',
+    );
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/forgot-password\/code$/);
+    await expect(
+        page.getByText(/If this account has a recovery email/),
+    ).toBeVisible();
+    const code = page.getByLabel('Enter code', { exact: true });
+    await code.fill('000000');
+    await code.press('Enter');
+    await expect(code).toHaveAccessibleDescription(/Wrong code/);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    await page.screenshot({
-        path: info.outputPath('login-recovery-mobile.png'),
-        fullPage: true,
-        animations: 'disabled',
-    });
+    await page.goto('/reset-password');
+    await expect(page).toHaveURL(/\/forgot-password$/);
+});
 
-    await page.setViewportSize({ width: 320, height: 740 });
-    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-    expect(
-        await page.evaluate(
-            () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-    ).toBe(true);
-    await forgot.press('Enter');
-    await expect(recovery).toBeHidden();
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+test('people can add a second account and switch between them from the account menu', async ({
+    page,
+}) => {
+    await signIn(page, 'signin@webmail.test', 'password');
     await expect(
         page.getByRole('heading', { name: 'Inbox', exact: true }),
     ).toBeVisible();
+    await page
+        .getByRole('button', { name: /Account and mailboxes/ })
+        .last()
+        .click();
+    await page.getByRole('button', { name: 'Add another account' }).click();
+
+    await expect(
+        page.getByRole('heading', { name: 'Choose an account', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Use another account' }).click();
+    await signIn(page, 'mira@webmail.test', 'password');
+    await expect(
+        page.getByRole('heading', { name: 'Inbox', exact: true }),
+    ).toBeVisible();
+
+    await page
+        .getByRole('button', { name: /Account and mailboxes/ })
+        .last()
+        .click();
+    await expect(
+        page.getByRole('button', { name: 'Sign out of all accounts' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /signin@webmail\.test/ }).click();
+    await expect(
+        page.getByRole('heading', { name: 'Inbox', exact: true }),
+    ).toBeVisible();
+    await page
+        .getByRole('button', { name: /Account and mailboxes/ })
+        .last()
+        .click();
+    await expect(page.getByText('signin@webmail.test').first()).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: /mira@webmail\.test/ }),
+    ).toBeVisible();
 });
 
-test('login is accessible and readable across themes, mobile widths, and enlarged text', async ({
+test('sign-in is accessible and readable across themes, mobile widths, and enlarged text', async ({
     page,
 }, info) => {
     for (const [name, width, height, scheme] of [
@@ -138,28 +138,42 @@ test('login is accessible and readable across themes, mobile widths, and enlarge
         ['narrow', 320, 740, 'light'],
         ['dark', 1440, 960, 'dark'],
     ] as const) {
+        await page.goto('/login');
         await page.setViewportSize({ width, height });
         await page.emulateMedia({
             colorScheme: scheme,
             reducedMotion: 'reduce',
         });
-        await expect(
-            page.getByRole('button', { name: 'Sign in', exact: true }),
-        ).toBeVisible();
-        expect(
-            await page.evaluate(
-                () => document.documentElement.scrollWidth <= window.innerWidth,
-            ),
-        ).toBe(true);
-        expect((await new AxeBuilder({ page }).analyze()).violations).toEqual(
-            [],
-        );
-        await page.screenshot({
-            path: info.outputPath(`login-${name}.png`),
-            fullPage: true,
-            animations: 'disabled',
-        });
+        for (const step of ['email', 'password'] as const) {
+            if (step === 'password') {
+                await page
+                    .getByLabel('Email', { exact: true })
+                    .fill('signin@webmail.test');
+                await page
+                    .getByRole('button', { name: 'Next', exact: true })
+                    .click();
+                await expect(
+                    page.getByLabel('Enter your password', { exact: true }),
+                ).toBeVisible();
+            }
+            expect(
+                await page.evaluate(
+                    () =>
+                        document.documentElement.scrollWidth <=
+                        window.innerWidth,
+                ),
+            ).toBe(true);
+            expect(
+                (await new AxeBuilder({ page }).analyze()).violations,
+            ).toEqual([]);
+            await page.screenshot({
+                path: info.outputPath(`login-${name}-${step}.png`),
+                fullPage: true,
+                animations: 'disabled',
+            });
+        }
     }
+    await page.goto('/login');
     await page.setViewportSize({ width: 320, height: 740 });
     await page.emulateMedia({ colorScheme: 'light' });
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
@@ -168,9 +182,6 @@ test('login is accessible and readable across themes, mobile widths, and enlarge
             () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
     ).toBe(true);
-    await page
-        .getByRole('button', { name: 'Sign in', exact: true })
-        .scrollIntoViewIfNeeded();
     await page.screenshot({
         path: info.outputPath('login-enlarged.png'),
         fullPage: true,

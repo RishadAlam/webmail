@@ -4,6 +4,17 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Sign-in, recovery and account switching — November 28, 2026
+
+At the owner's request, sign-in follows Gmail's flow with WebMail's own logo and wording (no Google marks): email, then password, then the 2-Step code, plus a **Choose an account** screen.
+
+- **Passwords:** 8 to 128 characters for everyone, including the owner; known-breached passwords are rejected in production.
+- **Forgot password:** sends a 6-digit code to a verified recovery email. Codes are HMAC-hashed, last 10 minutes, allow 5 attempts and have a 60-second resend gap; requests are rate-limited. The code page does not reveal whether an account or recovery email exists. A reset revokes every session and trusted device, and 2-Step sign-in is still required. Code emails reserve the shared recipient allowance like any send. People add the recovery email in Settings → Security by entering a code sent to it; an administrator can set a member's, and that change is audited.
+- **Don't ask again on this device:** stores a random device token, SHA-256 hashed and limited to 30 days, in an encrypted HttpOnly cookie. With the owner's approval it applies to administrators as well; a trusted device counts as 2-Step for Administration. Devices are listed and removable in Settings → Security. Password changes, resets, administrator revocation and turning off 2-Step remove them.
+- **Account switching:** up to five accounts signed in per browser session. A switch works only while that account's password is unchanged, and an account with 2-Step must have completed it. Signing out ends all of them. Other tabs show a notice instead of reloading over unsent text.
+- **Auto-refresh:** the inbox checks for mail every 75 seconds, only while its tab is visible and online. A hidden tab makes no requests, so this is not a keep-alive.
+- **Fix:** the Worker's wake-up call now uses the incoming mail password saved in Connections. Before this it checked only the environment value, so every wake was rejected and new mail waited for a manual Refresh.
+
 ## Live pilot installation — November 28, 2026
 
 The owner's installation runs at `https://mail.hookstack.pro` from GitHub releases v0.1.0–v0.1.4 on cPanel with MySQL. The receiving domain is `hookstack.pro`. The owner has enrolled TOTP.

@@ -44,8 +44,8 @@ class WebmailTest extends TestCase
     {
         $this->get('/register')->assertNotFound();
         $this->post('/register', [])->assertNotFound();
-        $this->get('/forgot-password')->assertNotFound();
-        $this->post('/forgot-password', [])->assertNotFound();
+        $this->get('/forgot-password')->assertOk();
+        $this->post('/forgot-password', [])->assertSessionHasErrors('email');
     }
 
     public function test_mail_is_scoped_even_for_administrators(): void

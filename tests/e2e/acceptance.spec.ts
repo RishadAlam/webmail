@@ -1,3 +1,4 @@
+import { signIn } from './fixtures/sign-in';
 import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -28,13 +29,7 @@ test.beforeAll(async ({ browser }, info) => {
         const page = await context.newPage();
         await page.goto('/mail');
         if (new URL(page.url()).pathname === '/login') {
-            await page
-                .getByLabel('Email address', { exact: true })
-                .fill('mira@webmail.test');
-            await page.getByLabel('Password', { exact: true }).fill('password');
-            await page
-                .getByRole('button', { name: 'Sign in', exact: true })
-                .click();
+            await signIn(page, 'mira@webmail.test', 'password');
         }
         await expect(
             page.getByRole('heading', { name: 'Inbox', exact: true }),

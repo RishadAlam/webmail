@@ -129,7 +129,19 @@ class AdminMailboxes
             }
             $member->save();
             DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $member->id)->delete();
+            DB::table('trusted_devices')->where('user_id', $member->id)->delete();
             $this->audit($actor, $password === null ? 'user.sessions_revoked' : 'user.password_reset', (string) $member->id);
+        }, 3);
+    }
+
+    public function recoveryEmail(User $actor, User $user, ?string $email): void
+    {
+        DB::transaction(function () use ($actor, $user, $email) {
+            $this->lock();
+            $member = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $this->manageableMember($actor, $member);
+            $member->forceFill(['recovery_email' => $email, 'recovery_email_verified_at' => $email === null ? null : now()])->save();
+            $this->audit($actor, $email === null ? 'user.recovery_email_removed' : 'user.recovery_email_set', (string) $member->id);
         }, 3);
     }
 
