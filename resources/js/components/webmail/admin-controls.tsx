@@ -1045,7 +1045,13 @@ export function ProviderConnections({ owner }: { owner: boolean }) {
                                                             event.target.value,
                                                     })
                                                 }
-                                                autoComplete="off"
+                                                autoComplete={
+                                                    field === 'worker_url'
+                                                        ? 'off'
+                                                        : 'new-password'
+                                                }
+                                                data-1p-ignore
+                                                data-lpignore="true"
                                                 spellCheck={false}
                                                 maxLength={2048}
                                                 placeholder={

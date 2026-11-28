@@ -60,3 +60,5 @@ yarn-error.log
 /storage/e2e-totp-step
 /database/*.sqlite*
 /storage/e2e.sqlite*
+
+/worker/wrangler.production.jsonc
