@@ -50,6 +50,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->withErrors([$field => "Too many attempts. Try again in $retryAfter seconds."])
                 ->withHeaders([...$error->getHeaders(), 'Retry-After' => (string) $retryAfter]);
         });
+        $exceptions->render(function (ThrottleRequestsException $error, Request $request) {
+            if (! $request->expectsJson()) {
+                return null;
+            }
+            $retryAfter = max(1, (int) ($error->getHeaders()['Retry-After'] ?? 60));
+
+            return response()->json(['message' => "Too many requests. Try again in $retryAfter seconds."], 429, [...$error->getHeaders(), 'Retry-After' => (string) $retryAfter]);
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

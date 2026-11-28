@@ -44,6 +44,18 @@ class MailSyncTest extends TestCase
         Log::shouldHaveReceived('error')->once();
     }
 
+    public function test_refresh_limit_says_when_to_try_again(): void
+    {
+        config(['webmail.provider' => 'mock']);
+        $this->postJson('/sync')->assertOk();
+        $this->postJson('/sync')->assertOk();
+
+        $response = $this->postJson('/sync')->assertStatus(429)->assertHeader('Retry-After');
+        $seconds = (int) $response->headers->get('Retry-After');
+        $this->assertGreaterThan(0, $seconds);
+        $response->assertExactJson(['message' => "Too many requests. Try again in $seconds seconds."]);
+    }
+
     public function test_refresh_with_the_local_simulator_still_reports_a_simulated_check(): void
     {
         config(['webmail.provider' => 'mock']);
