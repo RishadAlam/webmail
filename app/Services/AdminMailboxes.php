@@ -124,6 +124,7 @@ class AdminMailboxes
             $member = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->manageableMember($actor, $member);
             $member->setRememberToken(Str::random(60));
+            $member->auth_version = $member->auth_version + 1;
             if ($password !== null) {
                 $member->password = $password;
             }

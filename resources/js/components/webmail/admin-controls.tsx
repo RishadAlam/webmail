@@ -669,14 +669,18 @@ export function PersonAccess({ person }: { person: AdminPerson }) {
                     onSubmit={async (event) => {
                         event.preventDefault();
                         const form = event.currentTarget;
-                        const email = new FormData(form).get('recovery_email');
+                        const data = new FormData(form);
                         setBusy(true);
                         setMessage('');
                         try {
                             const result = await api<{ message: string }>(
                                 `/admin/people/${person.id}/recovery-email`,
                                 'PUT',
-                                { email },
+                                {
+                                    email: data.get('recovery_email'),
+                                    current_password:
+                                        data.get('current_password'),
+                                },
                             );
                             form.reset();
                             setMessage(result.message);
@@ -701,6 +705,15 @@ export function PersonAccess({ person }: { person: AdminPerson }) {
                             type="email"
                             autoComplete="off"
                             maxLength={254}
+                            required
+                        />
+                    </label>
+                    <label>
+                        Your administrator password
+                        <input
+                            name="current_password"
+                            type="password"
+                            autoComplete="current-password"
                             required
                         />
                     </label>

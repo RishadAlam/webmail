@@ -18,7 +18,7 @@ class SignedInAccounts
     {
         $accounts = $this->raw();
         unset($accounts[$user->id]);
-        $accounts = [$user->id => ['mfa' => $this->session->get('webmail.mfa_user') === $user->id, 'hash' => $user->getAuthPassword()]] + $accounts;
+        $accounts = [$user->id => ['mfa' => $this->session->get('webmail.mfa_user') === $user->id, 'hash' => $user->getAuthPassword(), 'version' => (int) $user->auth_version]] + $accounts;
         $this->session->put(self::KEY, array_slice($accounts, 0, self::LIMIT, true));
     }
 
@@ -35,6 +35,7 @@ class SignedInAccounts
         $entry = $this->raw()[$id] ?? null;
         $user = $entry ? User::find($id) : null;
         if (! $user || ! $user->active || ! hash_equals((string) $entry['hash'], (string) $user->getAuthPassword())
+            || ($entry['version'] ?? -1) !== (int) $user->auth_version
             || ($user->two_factor_confirmed_at !== null && ! $entry['mfa'])) {
             $this->forget($id);
 
@@ -62,7 +63,7 @@ class SignedInAccounts
             ? ['id' => (int) $id, 'name' => $users[$id]->name, 'email' => $users[$id]->email] : null, $ids)));
     }
 
-    /** @return array<int, array{mfa:bool, hash:string}> */
+    /** @return array<int, array{mfa:bool, hash:string, version?:int}> */
     private function raw(): array
     {
         $accounts = $this->session->get(self::KEY, []);

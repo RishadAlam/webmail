@@ -77,6 +77,7 @@ class SecurityController extends Controller
             $request->user()->forceFill([
                 'password' => $request->validated('password'),
                 'remember_token' => Str::random(60),
+                'auth_version' => $request->user()->auth_version + 1,
             ])->save();
 
             DB::connection(config('session.connection'))

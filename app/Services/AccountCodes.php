@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 class AccountCodes
 {
@@ -13,11 +14,16 @@ class AccountCodes
 
     public const RESEND_SECONDS = 60;
 
+    public const HOURLY_FAILURES = 10;
+
     public function __construct(private SystemMailer $mailer) {}
 
     /** @return 'sent'|'wait'|'unavailable' */
     public function issue(User $user, string $purpose, string $recipient, ?string $target = null): string
     {
+        if ($this->locked($user, $purpose)) {
+            return 'wait';
+        }
         $existing = DB::table('account_codes')->where('user_id', $user->id)->where('purpose', $purpose)->first();
         if ($existing && now()->subSeconds(self::RESEND_SECONDS)->lt($existing->updated_at)) {
             return 'wait';
@@ -44,6 +50,10 @@ class AccountCodes
     /** Returns false for a wrong or expired code, otherwise the stored target (or true when none). */
     public function consume(User $user, string $purpose, string $code): string|bool
     {
+        if ($this->locked($user, $purpose)) {
+            return false;
+        }
+
         return DB::transaction(function () use ($user, $purpose, $code) {
             $row = DB::table('account_codes')->where('user_id', $user->id)->where('purpose', $purpose)->lockForUpdate()->first();
             if (! $row || now()->gte($row->expires_at) || $row->attempts >= self::ATTEMPTS) {
@@ -51,6 +61,7 @@ class AccountCodes
             }
             if (! hash_equals($row->code_hash, $this->hash($user, $purpose, $code))) {
                 DB::table('account_codes')->where('id', $row->id)->increment('attempts');
+                RateLimiter::hit($this->failureKey($user, $purpose), 3600);
 
                 return false;
             }
@@ -58,6 +69,16 @@ class AccountCodes
 
             return $row->target === null ? true : decrypt($row->target);
         });
+    }
+
+    private function locked(User $user, string $purpose): bool
+    {
+        return RateLimiter::tooManyAttempts($this->failureKey($user, $purpose), self::HOURLY_FAILURES);
+    }
+
+    private function failureKey(User $user, string $purpose): string
+    {
+        return 'account-code-failures:'.$user->id.':'.$purpose;
     }
 
     private function hash(User $user, string $purpose, string $code): string

@@ -106,7 +106,7 @@ class AdminController extends Controller
     public function recoveryEmail(Request $request, User $user, AdminMailboxes $administration): mixed
     {
         $this->authorizeAdmin($request);
-        $email = $request->validate(['email' => 'nullable|email:rfc|max:254'])['email'] ?? null;
+        $email = $request->validate(['current_password' => 'required|string|current_password', 'email' => 'nullable|email:rfc|max:254'])['email'] ?? null;
         $email = $email === null ? null : mb_strtolower(trim($email));
         abort_if($email !== null && str_ends_with($email, '@'.mb_strtolower((string) config('webmail.domain'))), 422, 'Use an address outside WebMail, such as their Gmail.');
         $administration->recoveryEmail($request->user(), $user, $email);

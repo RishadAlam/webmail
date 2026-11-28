@@ -83,7 +83,7 @@ class PasswordRecoveryController extends Controller
         }
         $password = $request->validate(['password' => ['required', 'string', Password::default(), 'confirmed']])['password'];
         DB::transaction(function () use ($user, $password, $devices) {
-            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60), 'auth_version' => $user->auth_version + 1])->save();
             DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $user->id)->delete();
             $devices->forget($user);
             DB::table('audit_events')->insert(['user_id' => $user->id, 'action' => 'user.password_recovered', 'target' => (string) $user->id, 'created_at' => now(), 'updated_at' => now()]);

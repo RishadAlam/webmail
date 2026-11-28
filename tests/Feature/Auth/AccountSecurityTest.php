@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Services\AccountCodes;
 use App\Services\SystemMailer;
 use App\Services\TrustedDevices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -184,7 +185,10 @@ class AccountSecurityTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->assertAuthenticatedAs($member);
 
-        $owner->forceFill(['password' => 'a-changed-password'])->save();
+        $owner->forceFill(['auth_version' => $owner->auth_version + 1])->save();
+        $this->post('/accounts/'.$owner->id.'/switch')->assertRedirect('/login');
+        $this->app['auth']->forgetGuards();
+        $this->assertAuthenticatedAs($member);
         $this->post('/accounts/'.$owner->id.'/switch')->assertRedirect('/login');
         $this->app['auth']->forgetGuards();
         $this->assertAuthenticatedAs($member);
@@ -207,12 +211,35 @@ class AccountSecurityTest extends TestCase
         $member = User::factory()->create(['email' => 'member@webmail.test']);
         $this->actingAs($owner)->withSession(['webmail.mfa_user' => $owner->id]);
 
-        $this->putJson('/admin/people/'.$member->id.'/recovery-email', ['email' => 'member@webmail.test'])->assertUnprocessable();
-        $this->putJson('/admin/people/'.$member->id.'/recovery-email', ['email' => 'member.personal@example.net'])->assertOk();
+        $this->putJson('/admin/people/'.$member->id.'/recovery-email', ['email' => 'member.personal@example.net'])->assertUnprocessable()->assertJsonValidationErrors('current_password');
+        $this->putJson('/admin/people/'.$member->id.'/recovery-email', ['email' => 'member@webmail.test', 'current_password' => 'password'])->assertUnprocessable();
+        $this->putJson('/admin/people/'.$member->id.'/recovery-email', ['email' => 'member.personal@example.net', 'current_password' => 'password'])->assertOk();
+        $this->postJson('/admin/people/'.$member->id.'/revoke-sessions')->assertOk();
+        $this->assertSame(1, $member->fresh()->auth_version);
         $this->assertSame('member.personal@example.net', $member->fresh()->recovery_email);
         $this->assertDatabaseHas('audit_events', ['action' => 'user.recovery_email_set', 'target' => (string) $member->id]);
 
         $this->postJson('/admin/people', ['name' => 'Seven', 'address' => 'seven', 'password' => 'sevench'])->assertUnprocessable();
         $this->postJson('/admin/people', ['name' => 'Eight', 'address' => 'eight', 'password' => 'eightchr'])->assertSuccessful();
+    }
+
+    public function test_new_codes_do_not_reset_the_hourly_failure_budget(): void
+    {
+        $member = User::factory()->create(['email' => 'member@webmail.test']);
+        $member->forceFill(['recovery_email' => 'member.personal@example.net', 'recovery_email_verified_at' => now()])->save();
+        $codes = app(AccountCodes::class);
+        $failures = 0;
+        while ($failures < AccountCodes::HOURLY_FAILURES) {
+            $this->assertSame('sent', $codes->issue($member, 'reset', 'member.personal@example.net'));
+            $wrong = $this->lastCode() === '999999' ? '888888' : '999999';
+            for ($i = 0; $i < AccountCodes::ATTEMPTS && $failures < AccountCodes::HOURLY_FAILURES; $i++, $failures++) {
+                $this->assertFalse($codes->consume($member, 'reset', $wrong));
+            }
+            $this->travel(AccountCodes::RESEND_SECONDS + 1)->seconds();
+        }
+        $this->assertSame('wait', $codes->issue($member, 'reset', 'member.personal@example.net'));
+        $this->travel(61)->minutes();
+        $this->assertSame('sent', $codes->issue($member, 'reset', 'member.personal@example.net'));
+        $this->assertSame(true, $codes->consume($member, 'reset', $this->lastCode()));
     }
 }
