@@ -2,7 +2,17 @@
 
 **Reviewed local pilot with functioning mail and administration workflows; not yet approved for live production mail.** The application is renamed **WebMail by Hookstack** and remains on locked Laravel **13.39.0**, React 19 and Inertia 3. The Gmail-inspired desktop layout and distinct full-screen mobile flows share the same server drafts, permissions and navigation state.
 
-The application and its tests use fictional mail and no live provider credentials. No external deployment, DNS/routing change, R2 activation, paid service, overage or artificial keep-alive was performed. Provider success in local tests is explicitly simulated or based on fictional HTTP contracts. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
+The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
+
+## Live pilot installation — November 28, 2026
+
+The owner's installation runs at `https://mail.hookstack.pro` from GitHub releases v0.1.0–v0.1.4 on cPanel with MySQL. The receiving domain is `hookstack.pro`. The owner has enrolled TOTP.
+
+- **Receiving:** Worker `webmail-ingress` on the custom domain `ingress.hookstack.pro`, with a dedicated D1 spool and the `INGRESS_SECRET` and `RESEND_WEBHOOK_SECRET` secrets. Its production Wrangler config is local and git-ignored. Cloudflare Email Routing was already active on the zone. Only the `admin@hookstack.pro` rule was changed, from forwarding to the Worker, with the owner's approval. The catch-all drop rule and the MX/SPF records are unchanged.
+- **Sending:** Resend domain `hookstack.pro` verified (DKIM, SPF). WebMail holds a domain-restricted sending key, a full-access usage key and a read-only Cloudflare token (Zone Read, DNS Read). Resend webhooks go to `https://ingress.hookstack.pro/webhooks/resend`. `EXTERNAL_SENDING_ENABLED` stays `false`, so WebMail has not sent mail.
+- **Owner mailbox:** owners and administrators can now create one mailbox at their own sign-in address. Joining existing or shared mailboxes stays blocked.
+
+Live evidence: both access checks passed and the Worker acknowledged directory revision 2 (1 address). An unsigned webhook POST returned 401. A message sent through Resend's API to `admin@hookstack.pro` was accepted by the Worker (log outcome `ok`) and spooled in D1, and **Refresh** imported it into the inbox. Signed `email.sent` and `email.delivered` events were spooled and are held: WebMail did not make those sends. The first test message, sent seconds after the rule change, did not reach the Worker; it was most likely forwarded under the old rule. Not yet tested: sending from WebMail, a delivery event matched to a WebMail send, attachments, and import after host downtime.
 
 ## MySQL/MariaDB database — November 28, 2026
 

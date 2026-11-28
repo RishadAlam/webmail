@@ -57,8 +57,9 @@ export function DirectoryControl({ directory }: { directory: DirectoryState }) {
                 <div>
                     <h2 id="directory-title">Receiving directory</h2>
                     <p>
-                        {directory.count} addresses · revision{' '}
-                        {directory.revision} ·{' '}
+                        {directory.count}{' '}
+                        {directory.count === 1 ? 'address' : 'addresses'} ·
+                        revision {directory.revision} ·{' '}
                         {directory.status === 'simulated'
                             ? 'Simulated locally'
                             : directory.status === 'synced'
