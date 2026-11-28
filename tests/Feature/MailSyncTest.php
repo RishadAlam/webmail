@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\ConnectionConfiguration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -61,5 +62,23 @@ class MailSyncTest extends TestCase
         config(['webmail.provider' => 'mock']);
 
         $this->postJson('/sync')->assertOk()->assertJsonPath('simulated', true);
+    }
+
+    public function test_worker_wake_is_accepted_with_the_secret_saved_in_connections(): void
+    {
+        config(['webmail.provider' => 'mock']);
+        $secret = str_repeat('w', 48);
+        app(ConnectionConfiguration::class)->save(['worker_secret' => $secret], User::firstOrFail()->id);
+        $this->app['auth']->forgetGuards();
+        $time = (string) time();
+        $nonce = 'fictional-nonce-0001';
+        $signature = hash_hmac('sha256', "$time\n$nonce\nPOST\n/internal/sync\n", $secret);
+
+        $this->call('POST', '/internal/sync', [], [], [], [
+            'HTTP_X_WEBMAIL_TIME' => $time, 'HTTP_X_WEBMAIL_NONCE' => $nonce, 'HTTP_X_WEBMAIL_SIGNATURE' => $signature,
+        ])->assertOk();
+        $this->call('POST', '/internal/sync', [], [], [], [
+            'HTTP_X_WEBMAIL_TIME' => $time, 'HTTP_X_WEBMAIL_NONCE' => 'fictional-nonce-0002', 'HTTP_X_WEBMAIL_SIGNATURE' => str_repeat('0', 64),
+        ])->assertUnauthorized();
     }
 }
