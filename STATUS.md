@@ -4,6 +4,15 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Gmail layout parity, step 5: inbox category tabs — December 2, 2026
+
+- **Tabs like Gmail:** when categories are on, the inbox always shows its tabs (Primary plus the chosen categories), each with an icon, a green "N new" count and, on tabs you are not viewing, the names of up to three senders of unread mail. The page heading stays "Inbox" on Primary and uses the category name on the other tabs.
+- **Choose your tabs:** Settings → General → Inbox categories (Social, Promotions, Updates, Forums; Primary is always on). The default is Promotions, Social and Updates, matching the reference Gmail account. Mail from a turned-off category shows in Primary; turning them all off gives a single inbox with no tabs. Stored as the validated `inbox_categories` preference.
+- **Sidebar:** More now lists Categories (Promotions, Social, Updates, Forums), as in Gmail. A category opened from the sidebar is highlighted there; one opened as a tab keeps Inbox highlighted.
+- **Sorting itself is unchanged:** `MailCategorizer` (November 29) still sorts incoming mail from its headers, and mailbox filters still override it.
+- **Local review data:** `php artisan db:seed --class=CategoryDemoSeeder` adds eight fictional categorized messages to the demo mailbox (local/mock only, idempotent). It is separate from `DemoSeeder`, so the e2e inbox keeps its 17 messages.
+- **Verification:** `tsc` and PHPStan pass; PHPUnit passed 339 and skipped 16 on in-memory SQLite, including a new test for turned-off categories, sender previews and validation; frontend unit tests passed 10/10. In Chrome at 1920 px the tab bar, the Promotions tab and the sidebar Categories were checked; at 390 px emulation the tabs scroll inside their strip with no page overflow. Playwright not run (MySQL e2e credentials unavailable).
+
 ## Gmail layout parity, step 4: menus, composer tools and settings — December 2, 2026
 
 - **List toolbar:** the select checkbox has Gmail's dropdown (All, None, Read, Unread, Starred, Unstarred, applied to the current page) and a ⋮ **More email options** menu with Mark all as read. Row hover actions add Snooze where snoozing is allowed (Inbox, Archive, Snoozed).

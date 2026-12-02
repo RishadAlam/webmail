@@ -68,21 +68,19 @@ class MailController extends Controller
         if ($label) {
             $query->whereJsonContains('labels', $label->name);
         }
+        $preferences = $request->user()->preferences ?? [];
+        $enabledCategories = MailOrganization::enabledCategories($preferences);
+        $primaryCategories = ['primary', ...array_values(array_diff(MailOrganization::CATEGORIES, ['primary', ...$enabledCategories]))];
         $categoryCounts = [];
-        if ($folder === 'inbox' && $q === '' && ! $label && $searchError === null) {
-            $inbox = Message::where('mailbox_id', $mailbox->id);
-            $this->search->folder($inbox, 'inbox');
-            $categoryCounts = $inbox->toBase()->selectRaw('category, count(*) as total, sum(case when is_read then 0 else 1 end) as unread')
-                ->groupBy('category')->get()
-                ->mapWithKeys(fn ($row) => [$row->category => ['total' => (int) $row->total, 'unread' => (int) $row->unread]])->all();
-            if ($category === null && collect($categoryCounts)->except('primary')->sum('total') > 0) {
-                $category = 'primary';
-            }
+        if ($folder === 'inbox' && $q === '' && ! $label && $searchError === null && $enabledCategories !== []) {
+            $categoryCounts = $this->categoryCounts($mailbox, $enabledCategories, $primaryCategories);
+            $category ??= 'primary';
         }
-        if ($category !== null) {
+        if ($category === 'primary') {
+            $query->whereIn('category', $primaryCategories);
+        } elseif ($category !== null) {
             $query->where('category', $category);
         }
-        $preferences = $request->user()->preferences ?? [];
         $pageSize = in_array($preferences['page_size'] ?? 30, [10, 30, 50, 100], true) ? ($preferences['page_size'] ?? 30) : 30;
         if ($folder === 'inbox') {
             match ($preferences['inbox_order'] ?? 'newest') {
@@ -122,6 +120,35 @@ class MailController extends Controller
 
         return response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.65 system-ui,sans-serif;color:#202124;margin:16px;overflow-wrap:anywhere}table{border-collapse:collapse;max-width:none}td,th{min-width:8rem;padding:.4rem;vertical-align:top}pre{white-space:pre-wrap}a{color:#0b57d0}</style><body>'.$body.'</body></html>')
             ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
+    }
+
+    /**
+     * Inbox tab counts. Turned-off categories count as Primary, like Gmail.
+     *
+     * @param  list<string>  $enabled
+     * @param  list<string>  $primary
+     * @return array<string, array{total: int, unread: int, senders: list<string>}>
+     */
+    private function categoryCounts(Mailbox $mailbox, array $enabled, array $primary): array
+    {
+        $inbox = Message::where('mailbox_id', $mailbox->id);
+        $this->search->folder($inbox, 'inbox');
+        $rows = (clone $inbox)->toBase()->selectRaw('category, count(*) as total, sum(case when is_read then 0 else 1 end) as unread')
+            ->groupBy('category')->get()->keyBy('category');
+        $counts = [];
+        foreach (['primary', ...$enabled] as $key) {
+            $members = $key === 'primary' ? $primary : [$key];
+            $senders = $key === 'primary' ? [] : (clone $inbox)->where('category', $key)->where('is_read', false)
+                ->orderByDesc('created_at')->limit(12)->get(['from_name', 'from_email'])
+                ->map(fn ($message) => $message->from_name ?: $message->from_email)->unique()->take(3)->values()->all();
+            $counts[$key] = [
+                'total' => (int) collect($members)->sum(fn ($member) => $rows[$member]->total ?? 0),
+                'unread' => (int) collect($members)->sum(fn ($member) => $rows[$member]->unread ?? 0),
+                'senders' => array_values($senders),
+            ];
+        }
+
+        return $counts;
     }
 
     public function original(Request $request, Message $message): mixed

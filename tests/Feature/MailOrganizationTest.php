@@ -202,7 +202,8 @@ class MailOrganizationTest extends TestCase
         $this->action($priority, 'important');
         $this->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
             ->has('messages', 10)->where('messages.0.id', $priority->id)->where('pagination.total', 13)
-            ->where('filters.category', null)->where('category_counts.primary.total', 13));
+            ->where('filters.category', 'primary')->where('category_counts.primary.total', 13)
+            ->where('category_counts.promotions.total', 0)->has('category_counts.updates'));
         $this->action($priority, 'category', ['category' => 'social']);
         $this->get('/mail/'.$this->box->id.'?category=social')->assertInertia(fn (Assert $page) => $page
             ->has('messages', 1)->where('filters.category', 'social'));
@@ -210,6 +211,31 @@ class MailOrganizationTest extends TestCase
             ->where('filters.category', 'primary')->where('pagination.total', 12)
             ->where('category_counts.social.total', 1)->where('category_counts.social.unread', 1));
         $this->get('/mail/'.$this->box->id.'?folder=all')->assertInertia(fn (Assert $page) => $page->where('counts.all', 13));
+    }
+
+    public function test_turned_off_categories_fall_into_primary_and_tabs_preview_new_senders(): void
+    {
+        $this->message(['subject' => 'Fictional primary']);
+        $this->message(['subject' => 'Fictional forum', 'category' => 'forums']);
+        $this->message(['subject' => 'Fictional sale', 'category' => 'promotions', 'from_name' => 'Paper Shop', 'is_read' => false]);
+        $this->message(['subject' => 'Fictional read sale', 'category' => 'promotions', 'from_name' => 'Read Shop', 'is_read' => true]);
+
+        $this->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
+            ->where('filters.category', 'primary')->where('pagination.total', 2)
+            ->where('category_counts.primary.total', 2)->missing('category_counts.forums')
+            ->where('category_counts.promotions.total', 2)->where('category_counts.promotions.unread', 1)
+            ->where('category_counts.promotions.senders', ['Paper Shop']));
+
+        $this->putJson('/preferences', ['inbox_categories' => ['forums', 'forums']])->assertUnprocessable();
+        $this->putJson('/preferences', ['inbox_categories' => ['spam']])->assertUnprocessable();
+        $this->putJson('/preferences', ['inbox_categories' => ['forums', 'promotions']])->assertOk()
+            ->assertJsonPath('inbox_categories', ['promotions', 'forums']);
+        $this->actingAs($this->member->fresh())->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
+            ->where('category_counts.forums.total', 1)->missing('category_counts.social'));
+
+        $this->putJson('/preferences', ['inbox_categories' => []])->assertOk();
+        $this->actingAs($this->member->fresh())->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page
+            ->where('filters.category', null)->where('category_counts', [])->where('pagination.total', 4));
     }
 
     public function test_incoming_mail_is_sorted_into_gmail_style_categories(): void

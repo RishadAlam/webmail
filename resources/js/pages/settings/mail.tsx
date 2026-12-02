@@ -746,6 +746,50 @@ export default function MailSettings({
                         </select>
                     </SettingField>
                 </div>
+                <fieldset className="mail-setting-checklist">
+                    <legend className="mail-setting-title">
+                        Inbox categories
+                    </legend>
+                    <span className="mail-setting-hint">
+                        Choose which tabs appear in your inbox. Mail from a
+                        category you turn off shows in Primary. Turn them all
+                        off for a single inbox.
+                    </span>
+                    <label>
+                        <input type="checkbox" checked disabled />
+                        Primary
+                    </label>
+                    {(
+                        [
+                            ['social', 'Social'],
+                            ['promotions', 'Promotions'],
+                            ['updates', 'Updates'],
+                            ['forums', 'Forums'],
+                        ] as const
+                    ).map(([key, name]) => (
+                        <label key={key}>
+                            <input
+                                type="checkbox"
+                                checked={preferences.inbox_categories.includes(
+                                    key,
+                                )}
+                                onChange={(event) =>
+                                    void savePreference({
+                                        inbox_categories: event.target.checked
+                                            ? [
+                                                  ...preferences.inbox_categories,
+                                                  key,
+                                              ]
+                                            : preferences.inbox_categories.filter(
+                                                  (item) => item !== key,
+                                              ),
+                                    })
+                                }
+                            />
+                            {name}
+                        </label>
+                    ))}
+                </fieldset>
                 <Toggle
                     label="Message snippets"
                     description="Show a short preview next to the subject in the message list."

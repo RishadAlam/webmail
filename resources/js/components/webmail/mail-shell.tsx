@@ -11,9 +11,11 @@ import {
     FilePenLine,
     Flag,
     Inbox,
+    Info,
     LogOut,
     Mail,
     Mails,
+    MessagesSquare,
     Pencil,
     Plus,
     Send,
@@ -24,6 +26,7 @@ import {
     Trash2,
     TriangleAlert,
     UserPlus,
+    Users,
     type LucideIcon,
 } from 'lucide-react';
 import { useCompose } from '@/components/webmail/compose';
@@ -64,6 +67,14 @@ export const moreFolders: readonly Folder[] = [
     ['trash', 'Trash', Trash2],
 ];
 
+export const inboxCategories: readonly Folder[] = [
+    ['primary', 'Primary', Inbox],
+    ['promotions', 'Promotions', Tag],
+    ['social', 'Social', Users],
+    ['updates', 'Updates', Info],
+    ['forums', 'Forums', MessagesSquare],
+];
+
 const MORE_KEY = 'webmail.nav.more';
 
 function useMoreFolders(activeFolder: string | null | undefined) {
@@ -74,7 +85,9 @@ function useMoreFolders(activeFolder: string | null | undefined) {
             return false;
         }
     });
-    const activeInMore = moreFolders.some(([key]) => key === activeFolder);
+    const activeInMore =
+        activeFolder === 'categories' ||
+        moreFolders.some(([key]) => key === activeFolder);
     useEffect(() => {
         if (activeInMore) setExpanded(true);
     }, [activeInMore]);
@@ -97,6 +110,7 @@ export function MailSidebar({
     simulation,
     activeFolder = null,
     activeLabel = null,
+    activeCategory = null,
     showAllFolders = false,
     onNavigate,
     onLeave,
@@ -107,19 +121,32 @@ export function MailSidebar({
     simulation: boolean;
     activeFolder?: string | null;
     activeLabel?: number | null;
+    activeCategory?: string | null;
     showAllFolders?: boolean;
     onNavigate?: () => void;
     onLeave?: () => void;
 }) {
     const user = usePage().props.auth.user;
     const compose = useCompose();
-    const [moreOpen, toggleMore] = useMoreFolders(activeFolder);
+    const { preferences } = useMailPreferences();
+    const tabbed =
+        !activeCategory ||
+        activeCategory === 'primary' ||
+        preferences.inbox_categories.includes(
+            activeCategory as (typeof preferences.inbox_categories)[number],
+        );
+    const [moreOpen, toggleMore] = useMoreFolders(
+        tabbed ? activeFolder : 'categories',
+    );
     const base = `/mail/${mailbox?.id ?? ''}`;
     const organizationUrl = `/settings/organization/${mailbox?.id ?? ''}`;
     const count = (key: string) =>
         (key === 'inbox' ? counts.unread : counts[key]) ?? 0;
     const folderLink = ([key, name, Icon]: Folder) => {
-        const active = activeFolder === key && !activeLabel;
+        const active =
+            activeFolder === key &&
+            !activeLabel &&
+            (key !== 'inbox' || tabbed);
         const total = count(key);
         return (
             <Link
@@ -170,6 +197,34 @@ export function MailSidebar({
                         )}
                         <span>{moreOpen ? 'Less' : 'More'}</span>
                     </button>
+                )}
+                {expanded && (
+                    <>
+                        <span className="nav-subheading">Categories</span>
+                        {inboxCategories
+                            .filter(([key]) => key !== 'primary')
+                            .map(([key, name, Icon]) => {
+                                const active =
+                                    activeFolder === 'inbox' &&
+                                    activeCategory === key &&
+                                    !tabbed;
+                                return (
+                                    <Link
+                                        key={key}
+                                        href={`${base}?folder=inbox&category=${key}`}
+                                        preserveState
+                                        preserveScroll
+                                        className={`nav-item ${active ? 'active' : ''}`}
+                                        aria-current={active ? 'page' : undefined}
+                                        onClick={onNavigate}
+                                        title={name}
+                                    >
+                                        <Icon size={20} strokeWidth={1.7} />
+                                        <span>{name}</span>
+                                    </Link>
+                                );
+                            })}
+                    </>
                 )}
                 {expanded && (
                     <Link

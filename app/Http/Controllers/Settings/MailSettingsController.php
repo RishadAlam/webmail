@@ -58,6 +58,8 @@ class MailSettingsController extends Controller
             'auto_advance' => 'sometimes|required|in:list,next,previous',
             'undo_send' => 'sometimes|required|integer|in:0,5,10,20,30',
             'desktop_notifications' => 'sometimes|required|boolean',
+            'inbox_categories' => 'sometimes|present|array|max:4',
+            'inbox_categories.*' => 'distinct|in:promotions,social,updates,forums',
         ]);
         foreach (['collapsed', 'snippets', 'hover_actions', 'spellcheck', 'keyboard_shortcuts', 'unread_badge', 'desktop_notifications'] as $key) {
             if (array_key_exists($key, $data)) {
@@ -68,6 +70,9 @@ class MailSettingsController extends Controller
             if (array_key_exists($key, $data)) {
                 $data[$key] = (int) $data[$key];
             }
+        }
+        if (array_key_exists('inbox_categories', $data)) {
+            $data['inbox_categories'] = array_values(array_intersect(['promotions', 'social', 'updates', 'forums'], $data['inbox_categories']));
         }
         if (($data['background'] ?? null) === MailBackground::Custom->value && ! $request->user()->background_version) {
             throw ValidationException::withMessages(['background' => 'Upload a photo before choosing it as your theme.']);

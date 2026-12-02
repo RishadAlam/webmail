@@ -59,6 +59,7 @@ export type MailBackground =
     | 'peaks'
     | 'meadow'
     | 'custom';
+export type InboxTab = 'promotions' | 'social' | 'updates' | 'forums';
 export type Preferences = {
     theme: 'light' | 'dark' | 'system';
     palette:
@@ -88,6 +89,7 @@ export type Preferences = {
     auto_advance: 'list' | 'next' | 'previous';
     undo_send: 0 | 5 | 10 | 20 | 30;
     desktop_notifications: boolean;
+    inbox_categories: InboxTab[];
 };
 export type MailLabel = { id: number; name: string; color: string };
 export type Contact = { id: number; name: string; email: string };
@@ -119,7 +121,10 @@ export type MailProps = {
     drafts: Draft[];
     identities: string[];
     counts: Record<string, number>;
-    category_counts?: Record<string, { total: number; unread: number }>;
+    category_counts?: Record<
+        string,
+        { total: number; unread: number; senders?: string[] }
+    >;
     labels: MailLabel[];
     search_error?: string | null;
     filters: {
@@ -221,4 +226,5 @@ export const defaultPreferences: Preferences = {
     auto_advance: 'list',
     undo_send: 5,
     desktop_notifications: false,
+    inbox_categories: ['promotions', 'social', 'updates'],
 };

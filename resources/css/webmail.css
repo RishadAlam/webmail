@@ -3452,8 +3452,9 @@ progress::-moz-progress-bar {
 }
 .category-new {
     margin-left: 8px;
-    padding: 1px 8px;
-    border-radius: 10px;
+    padding: 0 6px;
+    line-height: 16px;
+    border-radius: 8px;
     background: #188038;
     color: #fff;
     font-size: 0.75rem;

@@ -67,6 +67,7 @@ import {
     AccountSheet,
     MailSidebar,
     QuickSettingsSheet,
+    inboxCategories,
     moreFolders,
     primaryFolders,
 } from '@/components/webmail/mail-shell';
@@ -469,6 +470,7 @@ export default function MailPage(props: MailProps) {
             simulation={simulation}
             activeFolder={filters.folder}
             activeLabel={filters.label}
+            activeCategory={filters.category}
             onNavigate={() => setDrawer(false)}
             onLeave={rememberMail}
         />
@@ -481,6 +483,7 @@ export default function MailPage(props: MailProps) {
             simulation={simulation}
             activeFolder={filters.folder}
             activeLabel={filters.label}
+            activeCategory={filters.category}
             showAllFolders
             onNavigate={() => setDrawer(false)}
             onLeave={rememberMail}
@@ -593,7 +596,8 @@ export default function MailPage(props: MailProps) {
                     {filters.folder === 'inbox' &&
                     !filters.q &&
                     !filters.label &&
-                    filters.category
+                    filters.category &&
+                    filters.category !== 'primary'
                         ? (categories.find(
                               ([key]) => key === filters.category,
                           )?.[1] ?? 'Inbox')
@@ -629,31 +633,25 @@ export default function MailPage(props: MailProps) {
             {filters.folder === 'inbox' &&
                 !filters.q &&
                 !filters.label &&
-                categories.some(
-                    ([key]) =>
-                        key !== 'primary' &&
-                        (props.category_counts?.[key]?.total ?? 0) > 0,
-                ) && (
+                Object.keys(props.category_counts ?? {}).length > 0 && (
                     <nav
                         className="category-tabs"
                         aria-label="Inbox categories"
                     >
-                        {categories
+                        {inboxCategories
                             .filter(
-                                ([key]) =>
-                                    key === 'primary' ||
-                                    (props.category_counts?.[key]?.total ?? 0) >
-                                        0,
+                                ([key]) => key in (props.category_counts ?? {}),
                             )
-                            .map(([key, name]) => {
+                            .map(([key, name, Icon]) => {
+                                const info = props.category_counts?.[key];
                                 const active =
                                     (filters.category ?? 'primary') === key;
-                                const unread =
-                                    props.category_counts?.[key]?.unread ?? 0;
+                                const fresh =
+                                    key !== 'primary' && (info?.unread ?? 0) > 0;
                                 return (
                                     <button
                                         key={key}
-                                        className={active ? 'active' : ''}
+                                        className={`category-tab ${active ? 'active' : ''}`}
                                         aria-pressed={active}
                                         onClick={() =>
                                             visit(
@@ -664,12 +662,28 @@ export default function MailPage(props: MailProps) {
                                             )
                                         }
                                     >
-                                        {name}
-                                        {key !== 'primary' && unread > 0 && (
-                                            <span className="category-new">
-                                                {unread} new
+                                        <Icon
+                                            size={20}
+                                            strokeWidth={active ? 2 : 1.7}
+                                            aria-hidden="true"
+                                        />
+                                        <span className="category-tab-text">
+                                            <span className="category-tab-name">
+                                                {name}
+                                                {fresh && (
+                                                    <span className="category-new">
+                                                        {info?.unread} new
+                                                    </span>
+                                                )}
                                             </span>
-                                        )}
+                                            {fresh &&
+                                                !active &&
+                                                !!info?.senders?.length && (
+                                                    <span className="category-senders">
+                                                        {info.senders.join(', ')}
+                                                    </span>
+                                                )}
+                                        </span>
                                     </button>
                                 );
                             })}
