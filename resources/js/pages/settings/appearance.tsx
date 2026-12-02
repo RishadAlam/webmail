@@ -69,7 +69,9 @@ export default function Appearance() {
                         onChoose={(background) => void save({ background })}
                     />
                     <CustomPhotoControls />
-                    <PhotoAdjustments onPreference={(patch) => void save(patch)} />
+                    <PhotoAdjustments
+                        onPreference={(patch) => void save(patch)}
+                    />
                     <PhotoCredits />
                 </section>
                 <fieldset className="palette-fieldset" aria-busy={pending}>
@@ -88,7 +90,9 @@ export default function Appearance() {
                                     name="palette"
                                     value={value}
                                     checked={preferences.palette === value}
-                                    onChange={() => void save({ palette: value })}
+                                    onChange={() =>
+                                        void save({ palette: value })
+                                    }
                                     aria-label={name}
                                 />
                                 <span

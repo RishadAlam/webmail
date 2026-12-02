@@ -1,5 +1,9 @@
 import { useEffect } from 'react';
-import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react';
+import {
+    useEditor,
+    EditorContent,
+    type Editor as TiptapEditor,
+} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold, Italic, List, ListOrdered, Undo2, Redo2 } from 'lucide-react';
 import { IconButton } from './ui';

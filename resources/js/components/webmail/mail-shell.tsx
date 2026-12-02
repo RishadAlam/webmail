@@ -146,9 +146,7 @@ export function MailSidebar({
         (key === 'inbox' ? counts.unread : counts[key]) ?? 0;
     const folderLink = ([key, name, Icon]: Folder) => {
         const active =
-            activeFolder === key &&
-            !activeLabel &&
-            (key !== 'inbox' || tabbed);
+            activeFolder === key && !activeLabel && (key !== 'inbox' || tabbed);
         // Like Gmail, only Inbox (unread), Drafts and Scheduled show a number.
         const total = ['inbox', 'drafts', 'scheduled'].includes(key)
             ? count(key)
@@ -220,7 +218,9 @@ export function MailSidebar({
                                         preserveState
                                         preserveScroll
                                         className={`nav-item ${active ? 'active' : ''}`}
-                                        aria-current={active ? 'page' : undefined}
+                                        aria-current={
+                                            active ? 'page' : undefined
+                                        }
                                         onClick={onNavigate}
                                         title={name}
                                     >
@@ -509,7 +509,12 @@ export function QuickSettingsSheet({
         onClose();
     };
     return (
-        <Sheet open={open} onClose={onClose} title="Quick settings" scrim={false}>
+        <Sheet
+            open={open}
+            onClose={onClose}
+            title="Quick settings"
+            scrim={false}
+        >
             <Link
                 href="/settings/mail"
                 className="secondary all-settings-link"
@@ -561,9 +566,7 @@ export function QuickSettingsSheet({
                                 data-palette={value}
                                 aria-hidden="true"
                             >
-                                {prefs.palette === value && (
-                                    <Check size={17} />
-                                )}
+                                {prefs.palette === value && <Check size={17} />}
                             </span>
                         </button>
                     ))}
@@ -652,7 +655,9 @@ export function QuickSettingsSheet({
                 <legend>Swipe actions</legend>
                 {(['swipe_left', 'swipe_right'] as const).map((direction) => (
                     <label className="stacked-label" key={direction}>
-                        {direction === 'swipe_left' ? 'Swipe left' : 'Swipe right'}
+                        {direction === 'swipe_left'
+                            ? 'Swipe left'
+                            : 'Swipe right'}
                         <select
                             value={prefs[direction]}
                             onChange={(e) =>

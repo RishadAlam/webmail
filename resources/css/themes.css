@@ -519,13 +519,17 @@ textarea,
     :root:not([data-background='none']) .mail-surface {
         background: color-mix(in srgb, var(--surface) 80%, transparent);
     }
-    :root:not([data-background='none']) :is(.reading, .settings-shell) .mail-surface {
+    :root:not([data-background='none'])
+        :is(.reading, .settings-shell)
+        .mail-surface {
         background: var(--surface);
     }
     :root:not([data-background='none']) .message-row {
         background: transparent;
     }
-    :root:not([data-background='none']) .message-row:not(.swiping) .swipe-label {
+    :root:not([data-background='none'])
+        .message-row:not(.swiping)
+        .swipe-label {
         visibility: hidden;
     }
     :root:not([data-background='none']) .row-inner {

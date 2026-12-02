@@ -33,7 +33,9 @@ function Tile({
         >
             <span
                 className={`photo-theme-image ${image ? '' : 'photo-theme-plain'}`}
-                style={image ? { backgroundImage: `url("${image}")` } : undefined}
+                style={
+                    image ? { backgroundImage: `url("${image}")` } : undefined
+                }
                 aria-hidden="true"
             >
                 {chosen && <Check size={18} />}
@@ -96,7 +98,9 @@ async function shrink(file: File): Promise<Blob> {
     canvas.height = Math.round(bitmap.height * scale);
     if (Math.min(canvas.width, canvas.height) < 320)
         throw new Error('Choose a photo at least 320 pixels on each side.');
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    canvas
+        .getContext('2d')
+        ?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     for (const quality of [0.85, 0.75, 0.65, 0.55]) {
         const blob = await new Promise<Blob | null>((resolve) =>
@@ -300,8 +304,8 @@ export function PhotoCredits() {
                 ))}
             </ul>
             <p>
-                Photos from Wikimedia Commons, cropped and resized. Full
-                sources are listed in the project&rsquo;s third-party notices.
+                Photos from Wikimedia Commons, cropped and resized. Full sources
+                are listed in the project&rsquo;s third-party notices.
             </p>
         </details>
     );

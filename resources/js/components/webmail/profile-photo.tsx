@@ -46,11 +46,7 @@ function draw(
     context.translate(size / 2 + crop.x * ratio, size / 2 + crop.y * ratio);
     context.rotate((crop.turns * Math.PI) / 2);
     context.scale(scale, scale);
-    context.drawImage(
-        image,
-        -image.naturalWidth / 2,
-        -image.naturalHeight / 2,
-    );
+    context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
     context.restore();
 }
 
@@ -71,7 +67,8 @@ async function encode(image: HTMLImageElement, crop: Crop): Promise<Blob> {
 function readImage(file: File): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onerror = () => reject(new Error('This file could not be read.'));
+        reader.onerror = () =>
+            reject(new Error('This file could not be read.'));
         reader.onload = () => {
             const image = new Image();
             image.onload = () => resolve(image);
@@ -81,7 +78,11 @@ function readImage(file: File): Promise<HTMLImageElement> {
                         "This photo format can't be opened. Choose a JPEG, PNG or WebP photo.",
                     ),
                 );
-            image.src = String(reader.result);
+            if (typeof reader.result !== 'string') {
+                reject(new Error('This file could not be read.'));
+                return;
+            }
+            image.src = reader.result;
         };
         reader.readAsDataURL(file);
     });
@@ -183,7 +184,12 @@ export function ProfilePhotoDialog({
     };
 
     return (
-        <Sheet open={open} onClose={onClose} title="Profile picture" side="bottom">
+        <Sheet
+            open={open}
+            onClose={onClose}
+            title="Profile picture"
+            side="bottom"
+        >
             <p className="photo-intro">
                 A picture helps you recognise your account when you switch
                 between accounts. Only you and accounts signed in on this
@@ -253,7 +259,11 @@ export function ProfilePhotoDialog({
                             type="button"
                             className="secondary"
                             onClick={() =>
-                                update({ turns: (crop.turns + 1) % 4, x: 0, y: 0 })
+                                update({
+                                    turns: (crop.turns + 1) % 4,
+                                    x: 0,
+                                    y: 0,
+                                })
                             }
                         >
                             <RotateCw size={17} />

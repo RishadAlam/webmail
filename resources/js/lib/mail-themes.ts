@@ -45,8 +45,16 @@ export const photoThemes: {
     { value: 'lake', name: 'Mountain lake', credit: 'Bonnie Moreland, CC0' },
     { value: 'forest', name: 'Misty pines', credit: 'Jon Flobrant, CC0' },
     { value: 'coast', name: 'Coast', credit: 'James St. John, CC BY 2.0' },
-    { value: 'dunes', name: 'Night dunes', credit: 'NPS / Patrick Myers, public domain' },
-    { value: 'leaves', name: 'Autumn', credit: 'U.S. Forest Service, public domain' },
+    {
+        value: 'dunes',
+        name: 'Night dunes',
+        credit: 'NPS / Patrick Myers, public domain',
+    },
+    {
+        value: 'leaves',
+        name: 'Autumn',
+        credit: 'U.S. Forest Service, public domain',
+    },
     { value: 'clouds', name: 'Clouds', credit: 'Free Nature Stock, CC0' },
     { value: 'peaks', name: 'Snow peaks', credit: 'Ali Sabbagh, CC0' },
     { value: 'meadow', name: 'Meadow', credit: 'Gerda Arendt, CC0' },

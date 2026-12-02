@@ -53,11 +53,10 @@ export function Avatar({
     size?: number;
     className?: string;
 }) {
-    const tone =
-        avatarTones[
-            [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) %
-                avatarTones.length
-        ];
+    let hash = 0;
+    for (let index = 0; index < name.length; index++)
+        hash += name.charCodeAt(index);
+    const tone = avatarTones[hash % avatarTones.length];
     return (
         <span
             className={`avatar ${className}`}

@@ -32,8 +32,8 @@ export default function Profile() {
                 <div>
                     <h2>Profile picture</h2>
                     <p>
-                        Shown in your account menu and when you switch
-                        accounts on this browser.
+                        Shown in your account menu and when you switch accounts
+                        on this browser.
                     </p>
                 </div>
                 <button

@@ -35,7 +35,11 @@ const statusText: Record<string, string> = {
     uncertain: 'Delivery uncertain',
 };
 
-export function VacationSettings({ vacations }: { vacations: VacationState[] }) {
+export function VacationSettings({
+    vacations,
+}: {
+    vacations: VacationState[];
+}) {
     const [mailboxId, setMailboxId] = useState(vacations[0]?.mailbox_id ?? 0);
     const [saved, setSaved] = useState(vacations);
     const current = saved.find((item) => item.mailbox_id === mailboxId);
@@ -48,8 +52,8 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
             <section id="vacation" className="vacation-settings">
                 <h2>Vacation responder</h2>
                 <p className="mail-setting-hint">
-                    You need permission to send from a mailbox to set an automatic
-                    reply.
+                    You need permission to send from a mailbox to set an
+                    automatic reply.
                 </p>
             </section>
         );
@@ -73,7 +77,11 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 },
             );
-            setSaved(saved.map((item) => (item.mailbox_id === result.mailbox_id ? result : item)));
+            setSaved(
+                saved.map((item) =>
+                    item.mailbox_id === result.mailbox_id ? result : item,
+                ),
+            );
             setForm(toForm(result));
             setMessage(
                 result.active
@@ -91,21 +99,31 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
     const set = (patch: Partial<ReturnType<typeof toForm>>) =>
         setForm((value) => ({ ...value, ...patch }));
     return (
-        <section id="vacation" className="vacation-settings" aria-labelledby="vacation-title">
+        <section
+            id="vacation"
+            className="vacation-settings"
+            aria-labelledby="vacation-title"
+        >
             <h2 id="vacation-title">Vacation responder</h2>
             <p className="mail-setting-hint">
-                Sends an automatic reply to people who write to this mailbox while
-                you are away. Each person gets at most one reply every 4 days, and
-                at most 25 replies go out a day. Mailing lists, newsletters,
-                automated mail and spam never get a reply. Replies count toward the
-                shared sending allowance and appear in Sent.
+                Sends an automatic reply to people who write to this mailbox
+                while you are away. Each person gets at most one reply every 4
+                days, and at most 25 replies go out a day. Mailing lists,
+                newsletters, automated mail and spam never get a reply. Replies
+                count toward the shared sending allowance and appear in Sent.
             </p>
             {saved.length > 1 && (
                 <label className="stacked-label">
                     Mailbox
-                    <select value={mailboxId} onChange={(event) => pick(Number(event.target.value))}>
+                    <select
+                        value={mailboxId}
+                        onChange={(event) => pick(Number(event.target.value))}
+                    >
                         {saved.map((item) => (
-                            <option key={item.mailbox_id} value={item.mailbox_id}>
+                            <option
+                                key={item.mailbox_id}
+                                value={item.mailbox_id}
+                            >
                                 {item.email}
                             </option>
                         ))}
@@ -128,7 +146,12 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                         type="radio"
                         name="vacation-enabled"
                         checked={form.enabled}
-                        onChange={() => set({ enabled: true, starts_on: form.starts_on || today() })}
+                        onChange={() =>
+                            set({
+                                enabled: true,
+                                starts_on: form.starts_on || today(),
+                            })
+                        }
                     />
                     Vacation responder on
                 </label>
@@ -141,7 +164,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                             type="date"
                             value={form.starts_on}
                             disabled={!form.enabled}
-                            onChange={(event) => set({ starts_on: event.target.value })}
+                            onChange={(event) =>
+                                set({ starts_on: event.target.value })
+                            }
                         />
                     </label>
                     <label className="vacation-end-toggle">
@@ -149,7 +174,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                             type="checkbox"
                             checked={form.has_end}
                             disabled={!form.enabled}
-                            onChange={(event) => set({ has_end: event.target.checked })}
+                            onChange={(event) =>
+                                set({ has_end: event.target.checked })
+                            }
                         />
                         Last day
                     </label>
@@ -160,7 +187,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                             value={form.ends_on}
                             min={form.starts_on || undefined}
                             disabled={!form.enabled || !form.has_end}
-                            onChange={(event) => set({ ends_on: event.target.value })}
+                            onChange={(event) =>
+                                set({ ends_on: event.target.value })
+                            }
                         />
                     </label>
                 </div>
@@ -171,7 +200,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                         maxLength={200}
                         disabled={!form.enabled}
                         placeholder="Leave empty to reply with “Re: ” and their subject"
-                        onChange={(event) => set({ subject: event.target.value })}
+                        onChange={(event) =>
+                            set({ subject: event.target.value })
+                        }
                     />
                 </label>
                 <label className="stacked-label">
@@ -189,7 +220,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                         type="checkbox"
                         checked={form.contacts_only}
                         disabled={!form.enabled}
-                        onChange={(event) => set({ contacts_only: event.target.checked })}
+                        onChange={(event) =>
+                            set({ contacts_only: event.target.checked })
+                        }
                     />
                     Only send a response to people in my Contacts
                 </label>
@@ -205,7 +238,12 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
             )}
             {message && <p role="status">{message}</p>}
             <div className="button-row vacation-actions">
-                <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
+                <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => void save()}
+                >
                     {busy ? 'Saving…' : 'Save vacation responder'}
                 </button>
             </div>
@@ -216,7 +254,9 @@ export function VacationSettings({ vacations }: { vacations: VacationState[] }) 
                         {current.recent.map((item, index) => (
                             <li key={index}>
                                 <span>{item.sender_email}</span>
-                                <span>{statusText[item.status] ?? item.status}</span>
+                                <span>
+                                    {statusText[item.status] ?? item.status}
+                                </span>
                                 <time dateTime={item.created_at}>
                                     {new Date(item.created_at).toLocaleString()}
                                 </time>

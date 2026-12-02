@@ -40,7 +40,9 @@ export default function MailShellLayout({ children }: { children: ReactNode }) {
         event.preventDefault();
         const q = query.trim();
         router.visit(
-            q ? `${mailboxUrl}?folder=all&q=${encodeURIComponent(q)}` : mailboxUrl,
+            q
+                ? `${mailboxUrl}?folder=all&q=${encodeURIComponent(q)}`
+                : mailboxUrl,
         );
     };
     const openNavigation = () => {

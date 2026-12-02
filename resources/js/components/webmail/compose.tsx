@@ -480,7 +480,8 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     };
     const scheduleSend = async (when: Date) => {
         if (!current.current) return;
-        if (!(await flush())) throw new Error('The draft could not be saved. Try again.');
+        if (!(await flush()))
+            throw new Error('The draft could not be saved. Try again.');
         const d = current.current;
         const saved = await api<Draft>(`/drafts/${d.id}/schedule`, 'POST', {
             version: d.version,
@@ -1196,15 +1197,21 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                 <button
                                                     className="primary send-desktop"
                                                     onClick={() => void send()}
-                                                    disabled={sending || !!locked}
+                                                    disabled={
+                                                        sending || !!locked
+                                                    }
                                                 >
                                                     <Send size={17} />
-                                                    {sending ? 'Sending…' : 'Send'}
+                                                    {sending
+                                                        ? 'Sending…'
+                                                        : 'Send'}
                                                 </button>
                                                 <Menu
                                                     icon={ChevronDown}
                                                     label="More send options"
-                                                    disabled={sending || !!locked}
+                                                    disabled={
+                                                        sending || !!locked
+                                                    }
                                                 >
                                                     <MenuItem
                                                         icon={CalendarClock}
@@ -1260,7 +1267,9 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                     !!locked || !editorInstance
                                                 }
                                                 onClick={() =>
-                                                    setLinkOpen((value) => !value)
+                                                    setLinkOpen(
+                                                        (value) => !value,
+                                                    )
                                                 }
                                             >
                                                 <Link2

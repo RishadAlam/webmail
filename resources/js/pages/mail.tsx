@@ -83,9 +83,12 @@ const categories = [
 ] as const;
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const ago = (value: string) => {
-    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+    const minutes = Math.round(
+        (Date.now() - new Date(value).getTime()) / 60000,
+    );
     if (minutes < 60) return relative.format(-Math.max(minutes, 0), 'minute');
-    if (minutes < 60 * 24) return relative.format(-Math.round(minutes / 60), 'hour');
+    if (minutes < 60 * 24)
+        return relative.format(-Math.round(minutes / 60), 'hour');
     if (minutes < 60 * 24 * 30)
         return relative.format(-Math.round(minutes / 1440), 'day');
     return null;
@@ -441,7 +444,9 @@ export default function MailPage(props: MailProps) {
     const cancelSchedule = async (draft: (typeof drafts)[number]) => {
         try {
             await api(`/drafts/${draft.id}/schedule`, 'DELETE');
-            setToast({ message: 'Scheduled send cancelled. The message is in Drafts.' });
+            setToast({
+                message: 'Scheduled send cancelled. The message is in Drafts.',
+            });
             router.reload({ only: ['drafts', 'counts'] });
         } catch (cause) {
             setToast({ message: (cause as Error).message, error: true });
@@ -450,7 +455,9 @@ export default function MailPage(props: MailProps) {
     const endVacation = async () => {
         if (!mailbox) return;
         try {
-            await api(`/mail/${mailbox.id}/vacation`, 'PUT', { enabled: false });
+            await api(`/mail/${mailbox.id}/vacation`, 'PUT', {
+                enabled: false,
+            });
             setToast({ message: 'Vacation responder turned off.' });
             router.reload({ only: ['vacation'] });
         } catch (cause) {
@@ -629,7 +636,9 @@ export default function MailPage(props: MailProps) {
                 <div className="vacation-banner" role="status">
                     <span>
                         <strong>Vacation responder is on</strong>
-                        {props.vacation.subject ? `: ${props.vacation.subject}` : ''}
+                        {props.vacation.subject
+                            ? `: ${props.vacation.subject}`
+                            : ''}
                         {props.vacation.ends_on
                             ? ` · Ends ${new Date(`${props.vacation.ends_on}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
                             : ''}
@@ -704,7 +713,8 @@ export default function MailPage(props: MailProps) {
                                 const active =
                                     (filters.category ?? 'primary') === key;
                                 const fresh =
-                                    key !== 'primary' && (info?.unread ?? 0) > 0;
+                                    key !== 'primary' &&
+                                    (info?.unread ?? 0) > 0;
                                 return (
                                     <button
                                         key={key}
@@ -737,7 +747,9 @@ export default function MailPage(props: MailProps) {
                                                 !active &&
                                                 !!info?.senders?.length && (
                                                     <span className="category-senders">
-                                                        {info.senders.join(', ')}
+                                                        {info.senders.join(
+                                                            ', ',
+                                                        )}
                                                     </span>
                                                 )}
                                         </span>
@@ -758,10 +770,14 @@ export default function MailPage(props: MailProps) {
                             <div className="draft-row scheduled-row" key={d.id}>
                                 <CalendarClock size={22} />
                                 <span>
-                                    <strong>{d.subject || 'Untitled message'}</strong>
+                                    <strong>
+                                        {d.subject || 'Untitled message'}
+                                    </strong>
                                     <small>
                                         To {d.to.join(', ')} · Sends{' '}
-                                        {d.send_at ? fullDate(d.send_at).split(' (')[0] : ''}
+                                        {d.send_at
+                                            ? fullDate(d.send_at).split(' (')[0]
+                                            : ''}
                                     </small>
                                 </span>
                                 <button
@@ -1131,7 +1147,8 @@ export default function MailPage(props: MailProps) {
                                     onSelect={() =>
                                         setPlainView({
                                             ...plainView,
-                                            [message.id]: !plainView[message.id],
+                                            [message.id]:
+                                                !plainView[message.id],
                                         })
                                     }
                                 >
@@ -2706,7 +2723,13 @@ function MessageRow({
     );
 }
 
-function SafeEmailFrame({ messageId, title }: { messageId: number; title: string }) {
+function SafeEmailFrame({
+    messageId,
+    title,
+}: {
+    messageId: number;
+    title: string;
+}) {
     const frame = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(160);
     const [imagesHidden, setImagesHidden] = useState(false);
@@ -2723,7 +2746,9 @@ function SafeEmailFrame({ messageId, title }: { messageId: number; title: string
             const doc = element.contentDocument;
             if (!doc) return;
             setImagesHidden(
-                doc.querySelector('meta[name="webmail-images"]')?.getAttribute('content') === 'hidden',
+                doc
+                    .querySelector('meta[name="webmail-images"]')
+                    ?.getAttribute('content') === 'hidden',
             );
             measure();
             observer?.disconnect();

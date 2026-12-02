@@ -26,7 +26,8 @@ function presets(now: Date): Option[] {
         { label: 'Tomorrow afternoon', when: at(now, 1, 13) },
     ];
     const toMonday = (8 - now.getDay()) % 7 || 7;
-    if (toMonday > 1) options.push({ label: 'Monday morning', when: at(now, toMonday, 8) });
+    if (toMonday > 1)
+        options.push({ label: 'Monday morning', when: at(now, toMonday, 8) });
     return options;
 }
 
@@ -66,7 +67,12 @@ export function ScheduleSendSheet({
     };
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return (
-        <Sheet open={open} onClose={onClose} title="Schedule send" side="bottom">
+        <Sheet
+            open={open}
+            onClose={onClose}
+            title="Schedule send"
+            side="bottom"
+        >
             <div className="schedule-options">
                 {presets(now).map(({ label, when }) => (
                     <button
@@ -94,22 +100,34 @@ export function ScheduleSendSheet({
                         type="datetime-local"
                         value={custom}
                         min={localInput(new Date(now.getTime() + 5 * 60_000))}
-                        max={localInput(new Date(now.getTime() + 364 * 86_400_000))}
+                        max={localInput(
+                            new Date(now.getTime() + 364 * 86_400_000),
+                        )}
                         onChange={(event) => setCustom(event.target.value)}
                         required
                     />
                 </label>
-                <p className="field-help">Times are in your time zone ({zone}).</p>
+                <p className="field-help">
+                    Times are in your time zone ({zone}).
+                </p>
                 {error && (
                     <p className="form-error" role="alert">
                         {error}
                     </p>
                 )}
                 <div className="button-row">
-                    <button type="button" className="secondary" onClick={onClose}>
+                    <button
+                        type="button"
+                        className="secondary"
+                        onClick={onClose}
+                    >
                         Cancel
                     </button>
-                    <button type="submit" className="primary" disabled={busy || !custom}>
+                    <button
+                        type="submit"
+                        className="primary"
+                        disabled={busy || !custom}
+                    >
                         <CalendarClock size={17} />
                         Schedule send
                     </button>

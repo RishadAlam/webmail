@@ -283,12 +283,18 @@ test('acceptance: long recipient details and a wide sanitized newsletter stay wi
     await frame.locator('td').last().scrollIntoViewIfNeeded();
     await expect(frame.locator('td').last()).toBeInViewport();
     await frame.locator('body').evaluate(() => scrollTo(0, 0));
-    await page.getByRole('button', { name: 'More', exact: true }).last().click();
+    await page
+        .getByRole('button', { name: 'More', exact: true })
+        .last()
+        .click();
     await page
         .getByRole('menuitem', { name: 'Show plain text', exact: true })
         .click();
     await expect(page.locator('.safe-email')).toHaveCount(0);
-    await page.getByRole('button', { name: 'More', exact: true }).last().click();
+    await page
+        .getByRole('button', { name: 'More', exact: true })
+        .last()
+        .click();
     await page
         .getByRole('menuitem', { name: 'Show formatted message', exact: true })
         .click();

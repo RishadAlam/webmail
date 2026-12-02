@@ -12,8 +12,8 @@
 @theme {
     --font-sans:
         'Roboto Variable', Roboto, Arial, Helvetica, system-ui, sans-serif,
-        'Apple Color Emoji',
-        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
