@@ -869,9 +869,11 @@ test('workflows: saving a minimized dirty draft preserves the destination organi
         String(destination!.id),
     );
     await expect(
-        page.getByText(destinationLabel, { exact: true }),
+        page.getByRole('main').getByText(destinationLabel, { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(sourceLabel, { exact: true })).toHaveCount(0);
+    await expect(
+        page.getByRole('main').getByText(sourceLabel, { exact: true }),
+    ).toHaveCount(0);
     await page
         .getByRole('button', { name: 'Restore compose', exact: true })
         .click();
