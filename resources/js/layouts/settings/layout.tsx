@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
-import type { PropsWithChildren } from 'react';
+import { useEffect, useRef, type PropsWithChildren } from 'react';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useMailNavigation } from '@/lib/mail-navigation';
 import { cn, toUrl } from '@/lib/utils';
@@ -39,6 +39,12 @@ const sidebarNavItems: NavItem[] = [
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
     const navigation = useMailNavigation();
+    const tabs = useRef<HTMLElement>(null);
+    useEffect(() => {
+        tabs.current
+            ?.querySelector('[aria-current="page"]')
+            ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }, []);
 
     return (
         <div className="settings-layout">
@@ -53,7 +59,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                 </Link>
                 <h1 className="settings-title">Settings</h1>
             </div>
-            <nav className="settings-tabs" aria-label="Settings">
+            <nav ref={tabs} className="settings-tabs" aria-label="Settings">
                 {sidebarNavItems.map((item, index) => (
                     <Link
                         key={`${toUrl(item.href)}-${index}`}

@@ -85,7 +85,7 @@ The job does nothing until the first release uploads `deploy/cpanel-deploy.sh`. 
 | `FTP_PORT`     | Optional. The default is 21 (explicit FTPS).                                                         |
 | `FTP_TARGET`   | The path from the FTP account's own directory. For an account rooted at the site directory, use `.`. |
 
-3. Make sure the **CI** workflow passed on the commit that you will release.
+3. Make sure the **CI** workflow passed on the `main` commit that you will release. Pull requests run the browser checks in Chromium only and skip the PostgreSQL pass; the push to `main` runs Chromium, Firefox, WebKit and PostgreSQL, so wait for that run before you publish.
 
 ### C. First release
 
@@ -102,7 +102,7 @@ The job does nothing until the first release uploads `deploy/cpanel-deploy.sh`. 
 
 ### E. Each later release
 
-Publish a new GitHub release. Review new migrations in the release diff first, and back up the database (below) when the release changes the schema: the deploy script migrates without waiting. After you change `.env` on the server, upload an empty `deploy.ready` file to the site directory; the script then rebuilds the config cache.
+Wait for the full CI run on the `main` commit, then publish a new GitHub release. Review new migrations in the release diff first, and back up the database (below) when the release changes the schema: the deploy script migrates without waiting. After you change `.env` on the server, upload an empty `deploy.ready` file to the site directory; the script then rebuilds the config cache.
 
 ## Deploy from GitHub
 

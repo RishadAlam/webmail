@@ -100,7 +100,9 @@ jobs:
           DB_PASSWORD: local-development-only
           DB_URL: ''
         run: php artisan test --compact
+      # Production runs MySQL; PostgreSQL compatibility is checked on main, not on every pull request.
       - name: PHP tests with PostgreSQL
+        if: github.event_name != 'pull_request'
         env:
           APP_ENV: testing
           DB_CONNECTION: pgsql
@@ -119,15 +121,18 @@ jobs:
         run: |
           composer audit --locked --no-interaction
           npm audit --audit-level=low
+      # Pull requests run the browser suite in Chromium only; main runs all three engines before a release.
       - name: Install browser engines and system libraries
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx playwright install --with-deps ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}
       - name: Chromium acceptance checks
         run: npm run test:e2e -- --reporter=line
       - name: Firefox acceptance checks
+        if: github.event_name != 'pull_request'
         env:
           WEBMAIL_BROWSER: firefox
         run: npm run test:e2e -- --reporter=line
       - name: WebKit acceptance checks
+        if: github.event_name != 'pull_request'
         env:
           WEBMAIL_BROWSER: webkit
         run: npm run test:e2e -- --reporter=line

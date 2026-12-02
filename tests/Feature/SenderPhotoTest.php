@@ -1,0 +1,162 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Mailbox;
+use App\Models\Message;
+use App\Models\User;
+use App\Services\DnsLookup;
+use App\Services\SenderPhotos;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class SenderPhotoTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private Mailbox $box;
+
+    /** @var array<string, list<string>> */
+    private array $txt = [];
+
+    /** @var array<string, list<string>> */
+    private array $hosts = [];
+
+    private const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 10 10"><title>Lantern</title><rect width="10" height="10" fill="#e37400"/></svg>';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = User::factory()->create();
+        $this->box = Mailbox::create(['name' => 'Fictional studio', 'email' => 'studio@example.test']);
+        $this->box->users()->attach($this->user, ['can_send' => true]);
+        $this->actingAs($this->user);
+        $test = $this;
+        $this->app->instance(DnsLookup::class, new class($test) extends DnsLookup
+        {
+            public function __construct(private SenderPhotoTest $test) {}
+
+            public function txt(string $name): array
+            {
+                return $this->test->txtFor($name);
+            }
+
+            public function addresses(string $host): array
+            {
+                return $this->test->addressesFor($host);
+            }
+        });
+    }
+
+    /** @return list<string> */
+    public function txtFor(string $name): array
+    {
+        return $this->txt[$name] ?? [];
+    }
+
+    /** @return list<string> */
+    public function addressesFor(string $host): array
+    {
+        return $this->hosts[$host] ?? [];
+    }
+
+    private function message(string $from, string $topHeaders, string $senderHeaders = ''): Message
+    {
+        $raw = $topHeaders."Received: from mail.example.net by mx.cloudflare.net with ESMTPS\r\n".$senderHeaders
+            ."From: Sender <$from>\r\nTo: studio@example.test\r\nSubject: Fictional\r\n\r\nHello.";
+
+        return Message::create(['mailbox_id' => $this->box->id, 'thread_id' => (string) Str::uuid(), 'message_id' => '<'.Str::uuid().'@example.net>',
+            'from_name' => 'Sender', 'from_email' => $from, 'to' => ['studio@example.test'], 'cc' => [], 'subject' => 'Fictional',
+            'body_text' => 'Hello.', 'raw_mime' => $raw, 'folder' => 'inbox', 'is_read' => false, 'logical_bytes' => strlen($raw)]);
+    }
+
+    private function passed(string $domain): string
+    {
+        return "ARC-Authentication-Results: i=1; mx.cloudflare.net;\r\n\tdkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=reject; spf=pass smtp.mailfrom=$domain\r\n";
+    }
+
+    public function test_a_bimi_logo_is_served_for_mail_that_passed_dmarc_and_cached(): void
+    {
+        $this->txt['default._bimi.lantern.example'] = ['v=BIMI1; l=https://logos.lantern.example/bimi.svg; a='];
+        $this->hosts['logos.lantern.example'] = ['93.184.216.34'];
+        Http::fake(['logos.lantern.example/*' => Http::response(self::LOGO, 200, ['Content-Type' => 'image/svg+xml'])]);
+        $message = $this->message('news@lantern.example', $this->passed('lantern.example'));
+
+        // Opening mail only reads the cache, so the sender cannot learn when it was read.
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        Http::assertNothingSent();
+
+        $this->assertSame(1, app(SenderPhotos::class)->prefetch());
+        $this->assertSame(0, app(SenderPhotos::class)->prefetch());
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()
+            ->assertHeader('Content-Type', 'image/svg+xml')
+            ->assertHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertOk();
+        Http::assertSentCount(1);
+    }
+
+    public function test_a_gravatar_is_used_when_the_domain_has_no_logo(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==', true);
+        Http::fake(['gravatar.com/*' => Http::response($png, 200, ['Content-Type' => 'image/png'])]);
+        $message = $this->message('noor@people.example', $this->passed('people.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()->assertHeader('Content-Type', 'image/png');
+        Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://gravatar.com/avatar/'.hash('sha256', 'noor@people.example')));
+    }
+
+    public function test_unauthenticated_or_spoofed_mail_never_gets_a_photo(): void
+    {
+        Http::fake();
+        $this->txt['default._bimi.bank.example'] = ['v=BIMI1; l=https://logos.bank.example/bimi.svg'];
+        $this->hosts['logos.bank.example'] = ['93.184.216.34'];
+
+        $plain = $this->message('alerts@bank.example', '');
+        $injected = $this->message('alerts@bank.example', '', $this->passed('bank.example'));
+        $otherServer = $this->message('alerts@bank.example', str_replace('mx.cloudflare.net', 'mx.attacker.example', $this->passed('bank.example')));
+        $otherDomain = $this->message('alerts@bank.example', $this->passed('attacker.example'));
+        $failed = $this->message('alerts@bank.example', str_replace('dmarc=pass', 'dmarc=fail', $this->passed('bank.example')));
+        $relayFirst = $this->message('alerts@bank.example', "Received: from a by relay.attacker.example with SMTP\r\n".$this->passed('bank.example'));
+        $secondBy = $this->message('alerts@bank.example', $this->passed('bank.example')."Received: from a by relay.attacker.example id x by mx.cloudflare.net\r\n");
+        app(SenderPhotos::class)->prefetch();
+
+        foreach ([$plain, $injected, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
+            $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_logos_from_private_addresses_or_with_active_content_are_refused(): void
+    {
+        $this->txt['default._bimi.inside.example'] = ['v=BIMI1; l=https://logos.inside.example/bimi.svg'];
+        $this->hosts['logos.inside.example'] = ['10.0.0.5'];
+        $this->txt['default._bimi.script.example'] = ['v=BIMI1; l=https://logos.script.example/bimi.svg'];
+        $this->hosts['logos.script.example'] = ['93.184.216.34'];
+        Http::fake([
+            'logos.script.example/*' => Http::response('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+            'gravatar.com/*' => Http::response('', 404),
+        ]);
+
+        $inside = $this->message('a@inside.example', $this->passed('inside.example'));
+        $script = $this->message('a@script.example', $this->passed('script.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$inside->id.'/sender-photo')->assertNotFound();
+        $this->get('/messages/'.$script->id.'/sender-photo')->assertNotFound();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'logos.inside.example'));
+    }
+
+    public function test_only_people_with_access_to_the_mailbox_can_load_a_sender_photo(): void
+    {
+        Http::fake();
+        $message = $this->message('news@lantern.example', $this->passed('lantern.example'));
+
+        $this->actingAs(User::factory()->create())->get('/messages/'.$message->id.'/sender-photo')->assertForbidden();
+        Http::assertNothingSent();
+    }
+}
