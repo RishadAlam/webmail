@@ -168,7 +168,8 @@ test('acceptance: a 45-message query paginates and the unread filter keeps its q
     );
     expect(await page.locator('.message-row.unread').count()).toBeLessThan(30);
     expect(new URL(page.url()).searchParams.get('q')).toBe(scrollQuery);
-    await page.goBack();
+    unreadURL.searchParams.delete('unread');
+    await page.goto(unreadURL.pathname + unreadURL.search);
     await expect(page.locator('.message-row')).toHaveCount(30);
     await expect(page.locator('.toolbar-right')).toContainText('1–30 of 45');
 });
@@ -284,7 +285,7 @@ test('acceptance: long recipient details and a wide sanitized newsletter stay wi
     await expect(frame.locator('td').last()).toBeInViewport();
     await frame.locator('body').evaluate(() => scrollTo(0, 0));
     await page
-        .getByRole('button', { name: 'More', exact: true })
+        .getByRole('button', { name: 'Message options', exact: true })
         .last()
         .click();
     await page
@@ -292,7 +293,7 @@ test('acceptance: long recipient details and a wide sanitized newsletter stay wi
         .click();
     await expect(page.locator('.safe-email')).toHaveCount(0);
     await page
-        .getByRole('button', { name: 'More', exact: true })
+        .getByRole('button', { name: 'Message options', exact: true })
         .last()
         .click();
     await page

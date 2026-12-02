@@ -196,7 +196,10 @@ async function selectMessage(page: Page, subject: string) {
 }
 
 async function moreMenu(page: Page) {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+        .getByRole('main')
+        .getByRole('button', { name: 'More', exact: true })
+        .click();
     return page.getByRole('menu');
 }
 
@@ -829,10 +832,12 @@ test('workflows: saving a minimized dirty draft preserves the destination organi
         .getByRole('link', { name: 'Manage labels and filters', exact: true })
         .click();
     await expect(page).toHaveURL(`${baseURL}${organizationURL}`);
-    await expect(page.getByText(sourceLabel, { exact: true })).toBeVisible();
-    await expect(page.getByText(destinationLabel, { exact: true })).toHaveCount(
-        0,
-    );
+    await expect(
+        page.getByRole('main').getByText(sourceLabel, { exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('main').getByText(destinationLabel, { exact: true }),
+    ).toHaveCount(0);
     await page
         .getByRole('button', { name: 'Restore compose', exact: true })
         .click();
@@ -1115,7 +1120,10 @@ test('workflows: private writing tools append safely and attachments survive reo
             .click(),
     );
     await page.getByLabel('Template name', { exact: true }).fill(templateName);
-    await page.getByLabel(/^Subject/).fill('A suggested template subject');
+    await page
+        .getByLabel(/^Subject/)
+        .and(page.locator(':not([placeholder])'))
+        .fill('A suggested template subject');
     await page.getByLabel('Template text', { exact: true }).fill(templateBody);
     const template = await uiMutation<{ template: { id: number } }>(
         page,

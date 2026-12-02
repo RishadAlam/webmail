@@ -1118,7 +1118,7 @@ export default function MailPage(props: MailProps) {
                                 )
                             }
                         />
-                        <ActionMenu icon={MoreVertical} label="More">
+                        <ActionMenu icon={MoreVertical} label="Message options">
                             <MenuItem
                                 icon={Reply}
                                 onSelect={() =>

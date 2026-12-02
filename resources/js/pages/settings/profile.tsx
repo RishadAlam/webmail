@@ -39,14 +39,14 @@ export default function Profile() {
                 <button
                     type="button"
                     className="account-photo-button"
-                    aria-label={
-                        avatarUrl
-                            ? 'Change profile picture'
-                            : 'Add profile picture'
-                    }
                     onClick={() => setPhoto(true)}
                 >
                     <Avatar name={auth.user.name} src={avatarUrl} size={72} />
+                    <span className="sr-only">
+                        {avatarUrl
+                            ? 'Change profile picture'
+                            : 'Add profile picture'}
+                    </span>
                     <span className="camera-badge" aria-hidden="true">
                         <Camera size={14} />
                     </span>

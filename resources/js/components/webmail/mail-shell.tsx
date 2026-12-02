@@ -381,17 +381,17 @@ export function AccountSheet({
                     <button
                         type="button"
                         className="account-photo-button"
-                        aria-label={
-                            avatarUrl
-                                ? 'Change profile picture'
-                                : 'Add profile picture'
-                        }
                         onClick={() => {
                             onClose();
                             setPhoto(true);
                         }}
                     >
                         <Avatar name={user.name} src={avatarUrl} size={80} />
+                        <span className="sr-only">
+                            {avatarUrl
+                                ? 'Change profile picture'
+                                : 'Add profile picture'}
+                        </span>
                         <span className="camera-badge" aria-hidden="true">
                             <Camera size={14} />
                         </span>
