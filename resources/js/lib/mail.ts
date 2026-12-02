@@ -154,9 +154,8 @@ export const isScheduled = (status: string) =>
 
 /** First letters of the first two words that start with a letter or digit, so "SEO | Debutify" gives "SD". */
 export const initials = (name: string) =>
-    (name.match(/[\p{L}\p{N}][^\s]*/gu) ?? [])
+    Array.from(name.matchAll(/([\p{L}\p{N}])\S*/gu), (word) => word[1])
         .slice(0, 2)
-        .map((word) => [...word][0])
         .join('')
         .toUpperCase() || '?';
 export const byteText = (n: number) =>
