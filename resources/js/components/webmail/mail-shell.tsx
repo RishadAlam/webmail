@@ -27,6 +27,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { useCompose } from '@/components/webmail/compose';
+import { PhotoThemeGrid } from '@/components/webmail/photo-themes';
 import { ProfilePhotoDialog } from '@/components/webmail/profile-photo';
 import { Avatar, Sheet } from '@/components/webmail/ui';
 import {
@@ -479,6 +480,11 @@ export function QuickSettingsSheet({
             </fieldset>
             <fieldset>
                 <legend>Theme</legend>
+                <PhotoThemeGrid
+                    compact
+                    onChoose={(background) => onPreference({ background })}
+                />
+                <p className="theme-sublegend">Color</p>
                 <div className="palette-swatches">
                     {mailThemes.map(({ value, name }) => (
                         <button

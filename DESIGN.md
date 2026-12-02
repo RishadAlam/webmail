@@ -69,7 +69,7 @@ Do not render Chat, Meet, a Google app switcher, Calendar, AI summaries, or unus
 
 ## 5. Desktop message list and conversation
 
-Use rows with aligned selection control, star, sender, subject/snippet, optional attachment indicator, and timestamp. Match Gmail's desktop metrics: Default and Comfortable rows are 40 px, Compact rows are 32 px, sidebar items are 32 px, sender and subject text is 14 px and dates are 12 px. Coarse pointers at tablet width and up keep 48 px rows; phones keep their own two-line rows. The sidebar shows Inbox, Starred, Snoozed, Sent and Drafts, with the remaining folders and Labels & filters behind More. Settings open inside the mail shell, keeping the header and sidebar.
+Use rows with aligned selection control, star, sender, subject/snippet, optional attachment indicator, and timestamp. Match Gmail's desktop metrics: Default and Comfortable rows are 40 px, Compact rows are 32 px, sidebar items are 32 px, sender and subject text is 14 px and dates are 12 px. Coarse pointers at tablet width and up keep 48 px rows; phones keep their own two-line rows. The sidebar shows Inbox, Starred, Snoozed, Sent and Drafts, with the remaining folders and Labels & filters behind More. Settings open inside the mail shell, keeping the header and sidebar. Photo themes follow Gmail: bundled, openly licensed backgrounds or one personal photo, with text background, vignette and blur controls, from 768 px up; phones keep the plain background.
 
 Unread rows use stronger sender/subject weight and a distinct surface. Keyboard focus must remain distinct from unread and selected states. Hover actions must also be available through keyboard focus and an explicit action menu; never make hover the only path.
 

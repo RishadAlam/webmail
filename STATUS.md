@@ -4,6 +4,14 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Gmail layout parity, step 3: photo themes — December 2, 2026
+
+- **Photo themes:** eight bundled backgrounds (Mountain lake, Misty pines, Coast, Night dunes, Autumn, Clouds, Snow peaks, Meadow) in `public/themes/`, as 1920 × 1200 WebP files (33–505 KB) with 320 × 200 thumbnails. Seven are CC0 or public domain; Coast is CC BY 2.0. Sources and authors are in `THIRD_PARTY_NOTICES.md` and under **Photo credits** on the Themes page. EXIF was stripped; no remote image is ever loaded.
+- **Controls:** like Gmail, Quick settings shows the photo grid with colour swatches under it, and Settings → Themes adds **Text background** (light or dark header and sidebar text), **Vignette** and **Blur** sliders. The colour theme still sets the accent colours.
+- **My own photo:** the browser shrinks an upload to at most 2560 px and 1.5 MB JPEG. The server checks type and size (320–2560 px per side), re-encodes with GD when available and stores it in the database (`user_backgrounds`, base64). `/backgrounds/{user}` serves it only to its owner. Removing it switches the theme back to No photo.
+- **Rendering:** photo mode applies from 768 px wide. The header and sidebar sit on the photo; the message list is a translucent panel; conversations and settings stay opaque for reading. Phones keep the plain app background, like Gmail's mobile app. The server sets `data-background` and `data-text-background` on `<html>` so built-in photos show without a flash; a custom photo appears once the app loads.
+- **Verification:** `tsc` and PHPStan pass; PHPUnit passed 337 and skipped 16 on in-memory SQLite, including 3 new theme-photo tests; frontend unit tests passed 10/10. In Chrome at 1920 px: Mountain lake with light text, Night dunes with dark text and vignette, an uploaded fictional gradient photo, and the Quick settings grid. At 390 px emulation no photo layer renders and nothing overflows. Playwright not run (MySQL e2e credentials unavailable).
+
 ## Gmail layout parity, step 2: profile picture and account menu — December 2, 2026
 
 - **Profile picture:** people can add, change or remove their own picture from the account menu (camera badge) or Settings → Account. The browser crops it (drag, arrow keys, zoom, rotate) to a 256 × 256 JPEG, which also drops EXIF and location data. The server accepts only a 256 × 256 JPEG, PNG or WebP up to 64 KB, re-encodes it when PHP GD is present, and stores it in the database (`user_avatars`, base64), never on the release filesystem. `users.avatar_version` versions the URL.

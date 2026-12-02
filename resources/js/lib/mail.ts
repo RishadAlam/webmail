@@ -48,6 +48,17 @@ export type MailAttachment = {
     size: number;
     url: string;
 };
+export type MailBackground =
+    | 'none'
+    | 'lake'
+    | 'forest'
+    | 'coast'
+    | 'dunes'
+    | 'leaves'
+    | 'clouds'
+    | 'peaks'
+    | 'meadow'
+    | 'custom';
 export type Preferences = {
     theme: 'light' | 'dark' | 'system';
     palette:
@@ -57,6 +68,10 @@ export type Preferences = {
         | 'terracotta'
         | 'plum'
         | 'graphite';
+    background: MailBackground;
+    text_background: 'light' | 'dark';
+    vignette: number;
+    blur: number;
     density: 'default' | 'comfortable' | 'compact';
     pane: 'none' | 'right' | 'bottom';
     collapsed: boolean;
@@ -184,6 +199,10 @@ export async function api<T>(
 export const defaultPreferences: Preferences = {
     theme: 'light',
     palette: 'default',
+    background: 'none',
+    text_background: 'light',
+    vignette: 0,
+    blur: 0,
     density: 'comfortable',
     pane: 'none',
     collapsed: false,

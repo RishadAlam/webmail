@@ -32,6 +32,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $auth_version
  * @property int|null $avatar_version
  * @property-read string|null $avatar_url
+ * @property int|null $background_version
+ * @property-read string|null $background_url
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -42,7 +44,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     protected $attributes = ['active' => true, 'role' => 'member'];
 
-    protected $appends = ['avatar_url'];
+    protected $appends = ['avatar_url', 'background_url'];
 
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
@@ -51,6 +53,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected function avatarUrl(): Attribute
     {
         return Attribute::get($this->avatarPath(...));
+    }
+
+    /** @return Attribute<string|null, never> */
+    protected function backgroundUrl(): Attribute
+    {
+        return Attribute::get($this->backgroundPath(...));
+    }
+
+    private function backgroundPath(): ?string
+    {
+        return $this->background_version ? '/backgrounds/'.$this->id.'?v='.$this->background_version : null;
     }
 
     private function avatarPath(): ?string

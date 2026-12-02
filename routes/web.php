@@ -10,6 +10,7 @@ use App\Http\Controllers\MailController;
 use App\Http\Controllers\ProviderConnectionController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Settings\MailSettingsController;
+use App\Http\Controllers\Settings\ThemePhotoController;
 use App\Http\Controllers\TrashController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/avatars/{user}', [AvatarController::class, 'show'])->name('avatar.show');
     Route::post('/settings/profile/photo', [AvatarController::class, 'store'])->middleware('throttle:10,1,avatar')->name('avatar.store');
     Route::delete('/settings/profile/photo', [AvatarController::class, 'destroy'])->middleware('throttle:10,1,avatar')->name('avatar.destroy');
+    Route::get('/backgrounds/{user}', [ThemePhotoController::class, 'show'])->name('background.show');
+    Route::post('/settings/themes/photo', [ThemePhotoController::class, 'store'])->middleware('throttle:10,1,theme-photo')->name('background.store');
+    Route::delete('/settings/themes/photo', [ThemePhotoController::class, 'destroy'])->middleware('throttle:10,1,theme-photo')->name('background.destroy');
     Route::post('/sync', [MailController::class, 'sync'])->middleware('throttle:2,1,mail-sync');
     Route::post('/mail/{mailbox}/drafts', [DraftController::class, 'create'])->middleware('throttle:20,1,draft-create');
     Route::put('/drafts/{draft}', [DraftController::class, 'update'])->middleware('throttle:60,1,draft-save');

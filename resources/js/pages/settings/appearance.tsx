@@ -6,6 +6,12 @@ import AppearanceTabs from '@/components/appearance-tabs';
 import type { Preferences } from '@/lib/mail';
 import { useMailPreferences } from '@/lib/mail-preferences';
 import { mailThemes } from '@/lib/mail-themes';
+import {
+    CustomPhotoControls,
+    PhotoAdjustments,
+    PhotoCredits,
+    PhotoThemeGrid,
+} from '@/components/webmail/photo-themes';
 
 export default function Appearance() {
     const { preferences, updatePreferences } = useMailPreferences();
@@ -13,13 +19,13 @@ export default function Appearance() {
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
 
-    const choose = async (palette: Preferences['palette']) => {
+    const save = async (patch: Partial<Preferences>) => {
         if (pending) return;
         setPending(true);
         setError('');
         setStatus('Saving theme…');
         try {
-            await updatePreferences({ palette });
+            await updatePreferences(patch);
             setStatus('Theme saved to your account.');
         } catch {
             setStatus('');
@@ -49,6 +55,23 @@ export default function Appearance() {
                     <h2 id="display-mode-title">Display mode</h2>
                     <AppearanceTabs />
                 </section>
+                <section
+                    className="photo-theme-setting"
+                    aria-labelledby="photo-theme-title"
+                    aria-busy={pending}
+                >
+                    <h2 id="photo-theme-title">Background photo</h2>
+                    <p className="setting-description">
+                        Photos show behind your mail on tablets and computers.
+                        Phones keep a plain background.
+                    </p>
+                    <PhotoThemeGrid
+                        onChoose={(background) => void save({ background })}
+                    />
+                    <CustomPhotoControls />
+                    <PhotoAdjustments onPreference={(patch) => void save(patch)} />
+                    <PhotoCredits />
+                </section>
                 <fieldset className="palette-fieldset" aria-busy={pending}>
                     <legend>Choose a color theme</legend>
                     <p className="setting-description">
@@ -65,7 +88,7 @@ export default function Appearance() {
                                     name="palette"
                                     value={value}
                                     checked={preferences.palette === value}
-                                    onChange={() => void choose(value)}
+                                    onChange={() => void save({ palette: value })}
                                     aria-label={name}
                                 />
                                 <span

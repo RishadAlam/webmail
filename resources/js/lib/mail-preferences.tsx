@@ -49,6 +49,39 @@ export function MailPreferencesProvider({ children }: { children: ReactNode }) {
     }, [savedPreferences, store]);
 
     useEffect(() => updateAppearance(preferences.theme), [preferences.theme]);
+    const backgroundUrl = usePage().props.auth.user?.background_url as
+        | string
+        | null
+        | undefined;
+    useEffect(() => {
+        const root = document.documentElement;
+        const background =
+            preferences.background === 'custom' && !backgroundUrl
+                ? 'none'
+                : preferences.background;
+        root.dataset.background = background;
+        root.dataset.textBackground = preferences.text_background;
+        root.style.setProperty('--theme-blur', `${preferences.blur / 10}px`);
+        root.style.setProperty(
+            '--theme-vignette',
+            String(preferences.vignette / 100),
+        );
+        if (background === 'custom' && backgroundUrl)
+            root.style.setProperty(
+                '--theme-image',
+                `url("${encodeURI(backgroundUrl)}")`,
+            );
+        else root.style.removeProperty('--theme-image');
+        return () => {
+            root.dataset.background = 'none';
+        };
+    }, [
+        preferences.background,
+        preferences.text_background,
+        preferences.blur,
+        preferences.vignette,
+        backgroundUrl,
+    ]);
     useEffect(() => {
         document.documentElement.dataset.palette = preferences.palette;
         return () => {

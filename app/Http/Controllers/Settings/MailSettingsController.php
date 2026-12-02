@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\MailBackground;
 use App\Enums\MailPalette;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
@@ -12,6 +13,7 @@ use App\Services\MailWriting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class MailSettingsController extends Controller
@@ -36,6 +38,10 @@ class MailSettingsController extends Controller
         $data = $request->validate([
             'theme' => 'sometimes|required|in:light,dark,system',
             'palette' => ['sometimes', 'required', Rule::enum(MailPalette::class)],
+            'background' => ['sometimes', 'required', Rule::enum(MailBackground::class)],
+            'text_background' => 'sometimes|required|in:light,dark',
+            'vignette' => 'sometimes|required|integer|min:0|max:100',
+            'blur' => 'sometimes|required|integer|min:0|max:100',
             'density' => 'sometimes|required|in:default,comfortable,compact',
             'pane' => 'sometimes|required|in:none,right,bottom',
             'collapsed' => 'sometimes|required|boolean',
@@ -56,8 +62,13 @@ class MailSettingsController extends Controller
                 $data[$key] = (bool) $data[$key];
             }
         }
-        if (array_key_exists('page_size', $data)) {
-            $data['page_size'] = (int) $data['page_size'];
+        foreach (['page_size', 'vignette', 'blur'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $data[$key] = (int) $data[$key];
+            }
+        }
+        if (($data['background'] ?? null) === MailBackground::Custom->value && ! $request->user()->background_version) {
+            throw ValidationException::withMessages(['background' => 'Upload a photo before choosing it as your theme.']);
         }
         $preferences = DB::transaction(function () use ($request, $data) {
             $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
