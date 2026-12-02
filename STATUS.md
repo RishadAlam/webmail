@@ -4,6 +4,14 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Phone layout matches Gmail's app — December 2, 2026
+
+- **Inbox:** no category tab strip on phones. Primary starts with Gmail's category rows ("Promotions · 3 new" with the latest senders), and the categories are in the drawer. Row avatars are one white letter on a solid colour chosen per sender, instead of two letters on pastel.
+- **Conversation:** the message header shows a short time ("1:52 PM", or the date for older mail) with Reply and the ⋮ menu. The star stays in the menu and toolbar. An older phone rule had hidden every header button.
+- **Wide HTML mail:** the reading frame scales mail that is wider than the screen down to fit (minimum 40%), on phones and desktop, instead of scrolling sideways.
+- **Composer:** the footer tools fit 320 px screens; the Discard button was cut off at 390 px.
+- **Verification:** Chrome emulation at 390 and 320 px: no page overflow, header buttons and the composer footer stay on screen, and a 560 px newsletter scaled to fit. Emulation is not physical-device evidence. Gmail's own phone view was not opened because Google asked to re-enter the account password; the comparison follows `MOBILE_UX.md` and Gmail's documented app patterns.
+
 ## All mail and list details match Gmail — December 2, 2026
 
 - Checked against the reference Gmail account: Gmail's All Mail includes sent mail (its one sent message appears on All Mail page 4), so WebMail's All mail keeps showing everything except Spam and Trash.

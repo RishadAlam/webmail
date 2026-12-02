@@ -42,6 +42,12 @@ const avatarTones = [
     '#0f6b73',
     '#4f5b6a',
 ];
+export function avatarTone(name: string) {
+    let hash = 0;
+    for (let index = 0; index < name.length; index++)
+        hash += name.charCodeAt(index);
+    return avatarTones[hash % avatarTones.length];
+}
 export function Avatar({
     name,
     src,
@@ -53,10 +59,7 @@ export function Avatar({
     size?: number;
     className?: string;
 }) {
-    let hash = 0;
-    for (let index = 0; index < name.length; index++)
-        hash += name.charCodeAt(index);
-    const tone = avatarTones[hash % avatarTones.length];
+    const tone = avatarTone(name);
     return (
         <span
             className={`avatar ${className}`}

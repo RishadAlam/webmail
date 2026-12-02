@@ -2108,24 +2108,14 @@ progress::-moz-progress-bar {
         width: 40px;
         border-radius: 50%;
         font-size: 0.9375rem;
-        background: #e5eafa;
-        color: #365388;
+        background: #4f5b6a;
+        color: #fff;
+        font-size: 1.125rem;
+        font-weight: 500;
     }
-    .avatar-1 {
-        background: #f2e7d9;
-        color: #765d38;
-    }
-    .avatar-2 {
-        background: #dcebe7;
-        color: #355e51;
-    }
-    .avatar-3 {
-        background: #e8e2ef;
-        color: #655078;
-    }
-    .avatar-4 {
-        background: #f4e3e4;
-        color: #845156;
+    .message-row.selected .row-avatar {
+        background: var(--brand-accent);
+        color: var(--on-accent);
     }
     .row-star {
         position: absolute;
@@ -2249,7 +2239,7 @@ progress::-moz-progress-bar {
         gap: 10px;
         align-items: flex-start;
     }
-    .sender-header > .icon-button {
+    .sender-header > .icon-button[aria-label$='tar message'] {
         display: none;
     }
     .sender-header time {
@@ -4094,4 +4084,108 @@ progress::-moz-progress-bar {
 .pane-enabled.has-thread .safe-email {
     width: 100%;
     margin-left: 0;
+}
+.time-short,
+.category-bundles {
+    display: none;
+}
+@media (max-width: 767px) {
+    .time-full,
+    .message-list .category-tabs {
+        display: none;
+    }
+    .time-short {
+        display: inline;
+    }
+    .sender-header {
+        gap: 0;
+    }
+    .sender-header .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+    .sender-header .message-time {
+        margin-right: 4px;
+    }
+    .category-bundles {
+        display: block;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .category-bundle {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 64px;
+        padding: 10px 16px 10px 12px;
+        text-align: left;
+        color: var(--ink);
+    }
+    .category-bundle-icon {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 40px;
+        flex: none;
+        color: #fff;
+    }
+    .category-bundle-icon svg {
+        width: 40px;
+        height: 40px;
+        padding: 9px;
+        border-radius: 50%;
+        background: #4f5b6a;
+    }
+    .bundle-promotions svg {
+        background: #188038;
+    }
+    .bundle-social svg {
+        background: #1a73e8;
+    }
+    .bundle-updates svg {
+        background: #e37400;
+    }
+    .bundle-forums svg {
+        background: #8e3b46;
+    }
+    .category-bundle-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .category-bundle-text strong {
+        display: flex;
+        align-items: center;
+        font-size: 0.9375rem;
+        font-weight: 700;
+    }
+    .category-bundle-text small {
+        color: var(--text-muted);
+        font-size: 0.8125rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .compose-footer {
+        gap: 0;
+        justify-content: space-between;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+    .compose-footer .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+    .compose-footer-spacer {
+        display: none;
+    }
+    .compose-extra-tools {
+        display: contents;
+    }
+    .vacation-banner {
+        padding: 10px 16px;
+        gap: 4px 16px;
+    }
 }

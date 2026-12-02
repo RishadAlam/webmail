@@ -51,6 +51,7 @@ import {
 } from '@/lib/mail';
 import {
     Avatar,
+    avatarTone,
     Brand,
     IconButton,
     Menu as ActionMenu,
@@ -103,6 +104,15 @@ const fullDate = (value: string) => {
     }).format(new Date(value));
     const since = ago(value);
     return since ? `${date} (${since})` : date;
+};
+const shortDate = (value: string) => {
+    const date = new Date(value);
+    return date.toDateString() === new Date().toDateString()
+        ? new Intl.DateTimeFormat(undefined, {
+              hour: 'numeric',
+              minute: '2-digit',
+          }).format(date)
+        : dates(value);
 };
 const printMessages = (messageId: number | null) => {
     const body = document.body;
@@ -758,6 +768,65 @@ export default function MailPage(props: MailProps) {
                             })}
                     </nav>
                 )}
+            {filters.folder === 'inbox' &&
+                !filters.q &&
+                !filters.label &&
+                (filters.category ?? 'primary') === 'primary' &&
+                inboxCategories.some(
+                    ([key]) =>
+                        key !== 'primary' &&
+                        (props.category_counts?.[key]?.unread ?? 0) > 0,
+                ) && (
+                    <ul
+                        className="category-bundles"
+                        aria-label="New in other categories"
+                    >
+                        {inboxCategories
+                            .filter(
+                                ([key]) =>
+                                    key !== 'primary' &&
+                                    (props.category_counts?.[key]?.unread ??
+                                        0) > 0,
+                            )
+                            .map(([key, name, Icon]) => {
+                                const info = props.category_counts?.[key];
+                                return (
+                                    <li key={key}>
+                                        <button
+                                            type="button"
+                                            className="category-bundle"
+                                            onClick={() =>
+                                                visit(
+                                                    listUrl({
+                                                        category: key,
+                                                        page: 1,
+                                                    }),
+                                                )
+                                            }
+                                        >
+                                            <span
+                                                className={`category-bundle-icon bundle-${key}`}
+                                                aria-hidden="true"
+                                            >
+                                                <Icon size={20} />
+                                            </span>
+                                            <span className="category-bundle-text">
+                                                <strong>
+                                                    {name}
+                                                    <span className="category-new">
+                                                        {info?.unread} new
+                                                    </span>
+                                                </strong>
+                                                <small>
+                                                    {info?.senders?.join(', ')}
+                                                </small>
+                                            </span>
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                    </ul>
+                )}
             {filters.folder === 'scheduled' ? (
                 <div>
                     {scheduledDrafts.length === 0 ? (
@@ -848,13 +917,12 @@ export default function MailPage(props: MailProps) {
                 />
             ) : (
                 <ul className="rows" aria-label="Messages">
-                    {messages.map((message, index) => (
+                    {messages.map((message) => (
                         <MessageRow
                             key={message.id}
                             disabled={navigating}
                             message={message}
                             selected={selected.includes(message.id)}
-                            index={index}
                             preferences={prefs}
                             labels={props.labels ?? []}
                             sender={rowSender(message)}
@@ -1008,7 +1076,12 @@ export default function MailPage(props: MailProps) {
                                 message.created_at,
                             ).toLocaleString()}
                         >
-                            {fullDate(message.created_at)}
+                            <span className="time-full">
+                                {fullDate(message.created_at)}
+                            </span>
+                            <span className="time-short">
+                                {shortDate(message.created_at)}
+                            </span>
                         </time>
                         <IconButton
                             icon={Star}
@@ -2492,7 +2565,6 @@ function Empty({ title, description }: { title: string; description: string }) {
 function MessageRow({
     message,
     selected,
-    index,
     preferences,
     labels,
     sender,
@@ -2505,7 +2577,6 @@ function MessageRow({
     disabled: boolean;
     message: Message;
     selected: boolean;
-    index: number;
     preferences: Preferences;
     labels: MailLabel[];
     sender: string;
@@ -2514,6 +2585,10 @@ function MessageRow({
     onOpen: () => void;
     onAction: (action: string) => void;
 }) {
+    const avatarName =
+        sender === 'me' || sender.startsWith('To: ')
+            ? message.from_name || message.from_email
+            : sender;
     const pointer = useRef<{ x: number; y: number } | null>(null),
         [drag, setDrag] = useState(0);
     return (
@@ -2585,17 +2660,18 @@ function MessageRow({
                         aria-label={`Select ${message.subject || '(No subject)'}`}
                     />
                     <span
-                        className={`row-avatar avatar-${index % 5}`}
+                        className="row-avatar"
                         aria-hidden="true"
+                        style={
+                            selected
+                                ? undefined
+                                : { background: avatarTone(avatarName) }
+                        }
                     >
                         {selected ? (
                             <Check size={19} />
                         ) : (
-                            initials(
-                                sender === 'me' || sender.startsWith('To: ')
-                                    ? message.from_name || message.from_email
-                                    : sender,
-                            )
+                            avatarName.trim().charAt(0).toUpperCase()
                         )}
                     </span>
                 </label>
@@ -2736,11 +2812,25 @@ function SafeEmailFrame({
     useEffect(() => {
         const element = frame.current;
         if (!element) return;
-        let observer: ResizeObserver | null = null;
-        const measure = () => {
+        let lastWidth = -1;
+        // Like Gmail, mail wider than the reading area is scaled down to fit instead of scrolling sideways.
+        const fit = () => {
             const doc = element.contentDocument;
-            if (!doc?.documentElement) return;
-            setHeight(Math.max(60, doc.documentElement.scrollHeight));
+            const root = doc?.documentElement;
+            if (!root || element.clientWidth === lastWidth) return;
+            lastWidth = element.clientWidth;
+            root.style.zoom = '1';
+            const scale = Math.min(
+                1,
+                Math.max(
+                    0.4,
+                    element.clientWidth / Math.max(1, root.scrollWidth),
+                ),
+            );
+            root.style.zoom = String(scale);
+            setHeight(
+                Math.max(60, Math.ceil(root.getBoundingClientRect().height)),
+            );
         };
         const load = () => {
             const doc = element.contentDocument;
@@ -2750,11 +2840,11 @@ function SafeEmailFrame({
                     .querySelector('meta[name="webmail-images"]')
                     ?.getAttribute('content') === 'hidden',
             );
-            measure();
-            observer?.disconnect();
-            observer = new ResizeObserver(measure);
-            observer.observe(doc.documentElement);
+            lastWidth = -1;
+            fit();
         };
+        const observer = new ResizeObserver(fit);
+        observer.observe(element);
         element.addEventListener('load', load);
         // A cached frame can finish loading before this effect attaches its listener.
         if (
@@ -2764,7 +2854,7 @@ function SafeEmailFrame({
             load();
         return () => {
             element.removeEventListener('load', load);
-            observer?.disconnect();
+            observer.disconnect();
         };
     }, [messageId]);
     return (
