@@ -213,16 +213,19 @@ export function MenuItem({
     children,
     onSelect,
     danger = false,
+    disabled = false,
 }: {
     icon?: LucideIcon;
     children: ReactNode;
     onSelect: () => void;
     danger?: boolean;
+    disabled?: boolean;
 }) {
     return (
         <DropdownMenu.Item
             className={`menu-item ${danger ? 'menu-danger' : ''}`}
             onSelect={onSelect}
+            disabled={disabled}
         >
             {Icon ? <Icon size={18} aria-hidden="true" /> : <span />}
             {children}

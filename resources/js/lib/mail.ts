@@ -86,6 +86,8 @@ export type Preferences = {
     keyboard_shortcuts: boolean;
     unread_badge: boolean;
     auto_advance: 'list' | 'next' | 'previous';
+    undo_send: 0 | 5 | 10 | 20 | 30;
+    desktop_notifications: boolean;
 };
 export type MailLabel = { id: number; name: string; color: string };
 export type Contact = { id: number; name: string; email: string };
@@ -217,4 +219,6 @@ export const defaultPreferences: Preferences = {
     keyboard_shortcuts: false,
     unread_badge: false,
     auto_advance: 'list',
+    undo_send: 5,
+    desktop_notifications: false,
 };

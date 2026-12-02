@@ -56,13 +56,15 @@ class MailSettingsController extends Controller
             'keyboard_shortcuts' => 'sometimes|required|boolean',
             'unread_badge' => 'sometimes|required|boolean',
             'auto_advance' => 'sometimes|required|in:list,next,previous',
+            'undo_send' => 'sometimes|required|integer|in:0,5,10,20,30',
+            'desktop_notifications' => 'sometimes|required|boolean',
         ]);
-        foreach (['collapsed', 'snippets', 'hover_actions', 'spellcheck', 'keyboard_shortcuts', 'unread_badge'] as $key) {
+        foreach (['collapsed', 'snippets', 'hover_actions', 'spellcheck', 'keyboard_shortcuts', 'unread_badge', 'desktop_notifications'] as $key) {
             if (array_key_exists($key, $data)) {
                 $data[$key] = (bool) $data[$key];
             }
         }
-        foreach (['page_size', 'vignette', 'blur'] as $key) {
+        foreach (['page_size', 'vignette', 'blur', 'undo_send'] as $key) {
             if (array_key_exists($key, $data)) {
                 $data[$key] = (int) $data[$key];
             }

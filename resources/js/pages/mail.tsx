@@ -2,6 +2,11 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import {
     Archive,
+    Printer,
+    Info,
+    Filter,
+    ExternalLink,
+    Ban,
     ArrowLeft,
     ArrowRight,
     Check,
@@ -73,6 +78,44 @@ const categories = [
     ['updates', 'Updates'],
     ['forums', 'Forums'],
 ] as const;
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const ago = (value: string) => {
+    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+    if (minutes < 60) return relative.format(-Math.max(minutes, 0), 'minute');
+    if (minutes < 60 * 24) return relative.format(-Math.round(minutes / 60), 'hour');
+    if (minutes < 60 * 24 * 30)
+        return relative.format(-Math.round(minutes / 1440), 'day');
+    return null;
+};
+const fullDate = (value: string) => {
+    const date = new Intl.DateTimeFormat(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    }).format(new Date(value));
+    const since = ago(value);
+    return since ? `${date} (${since})` : date;
+};
+const printMessages = (messageId: number | null) => {
+    const body = document.body;
+    const target =
+        messageId === null
+            ? null
+            : document.querySelector(`[data-message-id="${messageId}"]`);
+    if (target) {
+        body.dataset.printMessage = '';
+        target.classList.add('print-target');
+    }
+    const done = () => {
+        delete body.dataset.printMessage;
+        target?.classList.remove('print-target');
+        window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
+    window.print();
+};
 const dates = (value: string) =>
     new Intl.DateTimeFormat(undefined, {
         month: 'short',
@@ -190,6 +233,22 @@ export default function MailPage(props: MailProps) {
             }>('/sync', 'POST');
             if (mode === 'manual' || result.imported > 0)
                 router.reload({ only: ['messages', 'counts', 'mailbox'] });
+            if (
+                mode === 'auto' &&
+                result.imported > 0 &&
+                prefs.desktop_notifications &&
+                !document.hasFocus() &&
+                typeof Notification !== 'undefined' &&
+                Notification.permission === 'granted'
+            )
+                new Notification('WebMail', {
+                    body:
+                        result.imported === 1
+                            ? '1 new message'
+                            : `${result.imported} new messages`,
+                    tag: 'webmail-new-mail',
+                    icon: '/favicon.svg?v=3',
+                });
             if (mode === 'manual')
                 setToast({
                     message: result.simulated
@@ -209,10 +268,12 @@ export default function MailPage(props: MailProps) {
     };
     useEffect(() => {
         if (!mailbox) return;
-        const interval = 75_000;
         const tick = () => {
+            const visible = document.visibilityState === 'visible';
+            // A hidden tab polls only for people who asked for new-mail notices, and less often.
+            const interval = visible ? 75_000 : 300_000;
             if (
-                document.visibilityState === 'visible' &&
+                (visible || prefs.desktop_notifications) &&
                 navigator.onLine &&
                 Date.now() - lastSync.current >= interval
             )
@@ -224,7 +285,7 @@ export default function MailPage(props: MailProps) {
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', tick);
         };
-    }, [mailbox?.id]);
+    }, [mailbox?.id, prefs.desktop_notifications]);
     const rememberMail = () =>
         navigationState.remember({
             url: page.url,
@@ -357,6 +418,19 @@ export default function MailPage(props: MailProps) {
             setToast({ message: (e as Error).message, error: true });
         } finally {
             mutating.current = false;
+        }
+    };
+    const blockSender = async (message: Message) => {
+        if (!mailbox) return;
+        try {
+            await api(`${base}/blocked-senders`, 'POST', {
+                email: message.from_email,
+            });
+            setToast({
+                message: `Blocked ${message.from_email}. Future messages from this sender go to Spam.`,
+            });
+        } catch (cause) {
+            setToast({ message: (cause as Error).message, error: true });
         }
     };
     const openThread = (message: Message) => {
@@ -672,9 +746,12 @@ export default function MailPage(props: MailProps) {
                                 )
                             }
                             onOpen={() => openThread(message)}
-                            onAction={(action) =>
-                                void mutate(action, [message.id])
-                            }
+                            onAction={(action) => {
+                                if (action === 'snooze') {
+                                    setSelected([message.id]);
+                                    setSnooze(true);
+                                } else void mutate(action, [message.id]);
+                            }}
                         />
                     ))}
                 </ul>
@@ -751,9 +828,31 @@ export default function MailPage(props: MailProps) {
                         ([key]) => key === thread.messages[0]?.folder,
                     )?.[1] ?? thread.messages[0]?.folder}
                 </span>
+                <span className="conversation-tools">
+                    <IconButton
+                        icon={Printer}
+                        label="Print all"
+                        onClick={() => printMessages(null)}
+                    />
+                    <IconButton
+                        icon={ExternalLink}
+                        label="Open in new window"
+                        onClick={() =>
+                            window.open(
+                                window.location.href,
+                                '_blank',
+                                'noopener',
+                            )
+                        }
+                    />
+                </span>
             </div>
             {thread.messages.map((message) => (
-                <section className="conversation-message" key={message.id}>
+                <section
+                    className="conversation-message"
+                    key={message.id}
+                    data-message-id={message.id}
+                >
                     <header className="sender-header">
                         <span className="sender-avatar">
                             {initials(message.from_name || message.from_email)}
@@ -777,11 +876,13 @@ export default function MailPage(props: MailProps) {
                             </button>
                         </div>
                         <time
+                            className="message-time"
+                            dateTime={message.created_at}
                             title={new Date(
                                 message.created_at,
                             ).toLocaleString()}
                         >
-                            {dates(message.created_at)}
+                            {fullDate(message.created_at)}
                         </time>
                         <IconButton
                             icon={Star}
@@ -798,6 +899,149 @@ export default function MailPage(props: MailProps) {
                                 )
                             }
                         />
+                        <IconButton
+                            icon={
+                                prefs.default_reply === 'reply-all'
+                                    ? ReplyAll
+                                    : Reply
+                            }
+                            label={
+                                prefs.default_reply === 'reply-all'
+                                    ? 'Reply all'
+                                    : 'Reply'
+                            }
+                            onClick={() =>
+                                mailbox &&
+                                void compose.open(
+                                    mailbox.id,
+                                    message.id,
+                                    prefs.default_reply,
+                                )
+                            }
+                        />
+                        <ActionMenu icon={MoreVertical} label="More">
+                            <MenuItem
+                                icon={Reply}
+                                onSelect={() =>
+                                    mailbox &&
+                                    void compose.open(
+                                        mailbox.id,
+                                        message.id,
+                                        'reply',
+                                    )
+                                }
+                            >
+                                Reply
+                            </MenuItem>
+                            <MenuItem
+                                icon={ReplyAll}
+                                onSelect={() =>
+                                    mailbox &&
+                                    void compose.open(
+                                        mailbox.id,
+                                        message.id,
+                                        'reply-all',
+                                    )
+                                }
+                            >
+                                Reply all
+                            </MenuItem>
+                            <MenuItem
+                                icon={ArrowRight}
+                                onSelect={() =>
+                                    mailbox &&
+                                    void compose.open(
+                                        mailbox.id,
+                                        message.id,
+                                        'forward',
+                                    )
+                                }
+                            >
+                                Forward
+                            </MenuItem>
+                            <MenuSeparator />
+                            <MenuItem
+                                icon={Filter}
+                                onSelect={() => {
+                                    rememberMail();
+                                    router.visit(
+                                        `/settings/organization/${mailbox?.id ?? ''}?filter_from=${encodeURIComponent(message.from_email)}`,
+                                    );
+                                }}
+                            >
+                                Filter messages like this
+                            </MenuItem>
+                            <MenuItem
+                                icon={Printer}
+                                onSelect={() => printMessages(message.id)}
+                            >
+                                Print
+                            </MenuItem>
+                            <MenuItem
+                                icon={Trash2}
+                                onSelect={() =>
+                                    void mutate('trash', [message.id])
+                                }
+                            >
+                                Delete this message
+                            </MenuItem>
+                            {message.folder !== 'sent' && (
+                                <>
+                                    <MenuItem
+                                        icon={Ban}
+                                        onSelect={() =>
+                                            void blockSender(message)
+                                        }
+                                    >
+                                        Block “
+                                        {message.from_name ||
+                                            message.from_email}
+                                        ”
+                                    </MenuItem>
+                                    <MenuItem
+                                        icon={TriangleAlert}
+                                        onSelect={() =>
+                                            void mutate('spam', [message.id])
+                                        }
+                                    >
+                                        Report spam
+                                    </MenuItem>
+                                </>
+                            )}
+                            <MenuSeparator />
+                            <MenuItem
+                                icon={Info}
+                                onSelect={() => setDetail(message)}
+                            >
+                                Message details
+                            </MenuItem>
+                            <MenuItem
+                                icon={Download}
+                                onSelect={() =>
+                                    window.location.assign(
+                                        `/messages/${message.id}/original`,
+                                    )
+                                }
+                            >
+                                Download original (.eml)
+                            </MenuItem>
+                            <MenuItem
+                                icon={Mail}
+                                onSelect={() => {
+                                    const from = thread.messages.findIndex(
+                                        (item) => item.id === message.id,
+                                    );
+                                    void mutate(
+                                        'unread',
+                                        thread.messages
+                                            .slice(from)
+                                            .map((item) => item.id),
+                                    ).then(back);
+                                }}
+                            >
+                                Mark unread from here
+                            </MenuItem>
+                        </ActionMenu>
                     </header>
                     {message.delivery_status && (
                         <div className="delivery-status">
@@ -1061,27 +1305,60 @@ export default function MailPage(props: MailProps) {
                             disabled={busy}
                         />
                     ) : (
-                        <label className="select-all">
-                            <input
-                                type="checkbox"
-                                aria-label="Select current page"
-                                checked={
-                                    messages.length > 0 &&
-                                    messages.every((message) =>
-                                        selected.includes(message.id),
-                                    )
-                                }
-                                onChange={() =>
-                                    setSelected(
+                        <span className="select-control">
+                            <label className="select-all">
+                                <input
+                                    type="checkbox"
+                                    aria-label="Select current page"
+                                    checked={
+                                        messages.length > 0 &&
                                         messages.every((message) =>
                                             selected.includes(message.id),
                                         )
-                                            ? []
-                                            : messages.map((m) => m.id),
-                                    )
-                                }
-                            />
-                        </label>
+                                    }
+                                    onChange={() =>
+                                        setSelected(
+                                            messages.every((message) =>
+                                                selected.includes(message.id),
+                                            )
+                                                ? []
+                                                : messages.map((m) => m.id),
+                                        )
+                                    }
+                                />
+                            </label>
+                            <ActionMenu
+                                icon={ChevronDown}
+                                label="Select messages"
+                            >
+                                {(
+                                    [
+                                        ['All', () => true],
+                                        ['None', () => false],
+                                        ['Read', (m: Message) => m.is_read],
+                                        ['Unread', (m: Message) => !m.is_read],
+                                        ['Starred', (m: Message) => m.starred],
+                                        [
+                                            'Unstarred',
+                                            (m: Message) => !m.starred,
+                                        ],
+                                    ] as const
+                                ).map(([name, matches]) => (
+                                    <MenuItem
+                                        key={name}
+                                        onSelect={() =>
+                                            setSelected(
+                                                messages
+                                                    .filter(matches)
+                                                    .map((m) => m.id),
+                                            )
+                                        }
+                                    >
+                                        {name}
+                                    </MenuItem>
+                                ))}
+                            </ActionMenu>
+                        </span>
                     )}
                     {actions.length > 0 ? (
                         <>
@@ -1352,12 +1629,37 @@ export default function MailPage(props: MailProps) {
                             </span>
                         </>
                     ) : (
-                        <IconButton
-                            icon={RefreshCw}
-                            label="Refresh mail"
-                            disabled={busy}
-                            onClick={() => void syncMail('manual')}
-                        />
+                        <>
+                            <IconButton
+                                icon={RefreshCw}
+                                label="Refresh mail"
+                                disabled={busy}
+                                onClick={() => void syncMail('manual')}
+                            />
+                            <span className="desktop-actions">
+                                <ActionMenu
+                                    icon={MoreVertical}
+                                    label="More email options"
+                                >
+                                    <MenuItem
+                                        icon={MailOpen}
+                                        disabled={
+                                            !messages.some((m) => !m.is_read)
+                                        }
+                                        onSelect={() =>
+                                            void mutate(
+                                                'read',
+                                                messages
+                                                    .filter((m) => !m.is_read)
+                                                    .map((m) => m.id),
+                                            )
+                                        }
+                                    >
+                                        Mark all as read
+                                    </MenuItem>
+                                </ActionMenu>
+                            </span>
+                        </>
                     )}
                     <div className="toolbar-right">
                         {thread && threadIndex >= 0 ? (
@@ -2269,6 +2571,15 @@ function MessageRow({
                                 onAction(message.is_read ? 'unread' : 'read')
                             }
                         />
+                        {['inbox', 'archive', 'snoozed'].includes(
+                            message.folder,
+                        ) && (
+                            <IconButton
+                                icon={Clock}
+                                label={`Snooze ${message.subject || 'message'}`}
+                                onClick={() => onAction('snooze')}
+                            />
+                        )}
                     </div>
                 )}
             </div>

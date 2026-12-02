@@ -130,6 +130,50 @@ function Toggle({
     );
 }
 
+function DesktopNotificationSetting({
+    enabled,
+    onChange,
+}: {
+    enabled: boolean;
+    onChange: (enabled: boolean) => void;
+}) {
+    const supported = typeof Notification !== 'undefined';
+    const [permission, setPermission] = useState(
+        supported ? Notification.permission : 'denied',
+    );
+    const blocked = supported && permission === 'denied';
+    return (
+        <label className="mail-setting-toggle">
+            <input
+                type="checkbox"
+                checked={enabled && permission === 'granted'}
+                disabled={!supported || blocked}
+                onChange={async (event) => {
+                    const checked = event.target.checked;
+                    if (checked && Notification.permission !== 'granted') {
+                        const result = await Notification.requestPermission();
+                        setPermission(result);
+                        if (result !== 'granted') return;
+                    }
+                    onChange(checked);
+                }}
+            />
+            <span>
+                <span className="mail-setting-title">
+                    Desktop notifications
+                </span>
+                <span className="mail-setting-hint">
+                    {!supported
+                        ? 'This browser does not support notifications.'
+                        : blocked
+                          ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
+                          : 'Show a notice when new mail arrives while WebMail is open in the background. It shows only how many messages arrived, never who sent them. Background tabs check every 5 minutes.'}
+                </span>
+            </span>
+        </label>
+    );
+}
+
 function message(error: unknown): string {
     return error instanceof Error
         ? error.message
@@ -499,6 +543,35 @@ export default function MailSettings({
                         </select>
                     </SettingField>
                 </div>
+                <div className="mail-setting-grid">
+                    <SettingField
+                        label="Undo send"
+                        description="Wait this long before sending, so you can still take a message back."
+                    >
+                        <select
+                            value={preferences.undo_send}
+                            onChange={(event) =>
+                                void savePreference({
+                                    undo_send: Number(
+                                        event.target.value,
+                                    ) as Preferences['undo_send'],
+                                })
+                            }
+                        >
+                            <option value={0}>Send right away</option>
+                            <option value={5}>5 seconds</option>
+                            <option value={10}>10 seconds</option>
+                            <option value={20}>20 seconds</option>
+                            <option value={30}>30 seconds</option>
+                        </select>
+                    </SettingField>
+                </div>
+                <DesktopNotificationSetting
+                    enabled={preferences.desktop_notifications}
+                    onChange={(desktop_notifications) =>
+                        void savePreference({ desktop_notifications })
+                    }
+                />
                 <Toggle
                     label="Keyboard shortcuts"
                     description="Use mail shortcuts when you are not typing in a field. Press ? in mail to see the keys."

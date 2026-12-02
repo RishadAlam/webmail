@@ -35,8 +35,16 @@ const categoryNames = ['primary', 'promotions', 'social', 'updates', 'forums'];
 
 export default function OrganizationSettings(props: Props) {
     const [data, setData] = useState<Organization>(props);
+    const [filterFrom] = useState(() => {
+        const value =
+            new URLSearchParams(window.location.search).get('filter_from') ??
+            '';
+        return /^[^\s@]+@[^\s@]+$/.test(value) && value.length <= 254
+            ? value
+            : '';
+    });
     const [section, setSection] = useState<'labels' | 'filters' | 'blocked'>(
-        'labels',
+        filterFrom ? 'filters' : 'labels',
     );
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -47,12 +55,14 @@ export default function OrganizationSettings(props: Props) {
     const [deletingLabel, setDeletingLabel] = useState<number | null>(null);
     const [blockedEmail, setBlockedEmail] = useState('');
     const [editingRule, setEditingRule] = useState<number | null>(null);
-    const [ruleName, setRuleName] = useState('');
-    const [sender, setSender] = useState('');
+    const [ruleName, setRuleName] = useState(
+        filterFrom ? `Mail from ${filterFrom}` : '',
+    );
+    const [sender, setSender] = useState(filterFrom);
     const [recipient, setRecipient] = useState('');
     const [subject, setSubject] = useState('');
     const [ruleActions, setRuleActions] = useState<Rule['actions']>({});
-    const [showRule, setShowRule] = useState(false);
+    const [showRule, setShowRule] = useState(!!filterFrom);
     const ruleBaseline = data.rules.find((rule) => rule.id === editingRule);
     const hasUnsaved =
         labelName !== (editingLabel?.name ?? '') ||

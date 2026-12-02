@@ -796,8 +796,14 @@ progress::-moz-progress-bar {
 .sender-header {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 4px;
     min-width: 0;
+}
+.sender-header .sender-avatar {
+    margin-right: 10px;
+}
+.sender-header .message-time {
+    margin-right: 8px;
 }
 .sender-avatar {
     height: 38px;
@@ -3357,7 +3363,8 @@ progress::-moz-progress-bar {
     }
 }
 .menu-panel {
-    z-index: var(--z-menu);
+    /* Menus open from the composer and sheets, so they sit above both. */
+    z-index: calc(var(--z-sheet) + 1);
     min-width: 220px;
     max-height: min(70vh, 480px);
     overflow-y: auto;
@@ -3812,4 +3819,178 @@ progress::-moz-progress-bar {
     .photo-controls {
         width: min(280px, 100%);
     }
+}
+.select-control {
+    display: inline-flex;
+    align-items: center;
+}
+.select-control .icon-button {
+    width: 20px;
+    border-radius: 4px;
+}
+.conversation-tools {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 4px;
+    align-self: center;
+}
+.sender-header .message-time {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+@media (max-width: 1100px) {
+    .sender-header .message-time {
+        max-width: 11ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+@media (max-width: 767px) {
+    .conversation-tools {
+        display: none;
+    }
+}
+@media print {
+    @page {
+        margin: 16mm;
+    }
+    html,
+    body,
+    #app,
+    .mail-app {
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #000;
+    }
+    .mail-app {
+        display: block;
+        padding: 0;
+    }
+    .mail-app::before,
+    .mail-app::after,
+    .app-header,
+    .mail-sidebar,
+    .mail-toolbar,
+    .message-list,
+    .mobile-compose,
+    .reply-actions,
+    .conversation-tools,
+    .thread-pagination,
+    .reader-notice,
+    .sender-header .icon-button,
+    .toast,
+    .skip-link,
+    [data-sonner-toaster] {
+        display: none !important;
+    }
+    .mail-surface,
+    .mail-content,
+    .conversation {
+        display: block;
+        overflow: visible !important;
+        background: #fff !important;
+        box-shadow: none;
+        padding: 0;
+    }
+    body[data-print-message] .conversation-message:not(.print-target) {
+        display: none;
+    }
+    .conversation-message {
+        break-inside: avoid;
+    }
+}
+.compose-fields {
+    position: relative;
+}
+.from-line.single-identity {
+    position: absolute;
+    top: 0;
+    right: 22px;
+    z-index: 1;
+    border-bottom: 0;
+    gap: 10px;
+}
+.from-line.single-identity > label,
+.from-line.single-identity > select {
+    display: none;
+}
+.from-line.single-identity + .recipient-line {
+    padding-right: 72px;
+}
+.compose-extra-tools {
+    display: inline-flex;
+    align-items: center;
+}
+.link-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 16px 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    color: var(--text-muted);
+}
+.link-bar label {
+    flex: 1 1 160px;
+    min-width: 0;
+}
+.link-bar input {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.875rem;
+}
+.link-bar .secondary {
+    min-height: 36px;
+    padding: 6px 14px;
+}
+.link-bar .form-error {
+    flex-basis: 100%;
+}
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 36px);
+    gap: 2px;
+    padding: 4px;
+}
+.emoji-grid .menu-item {
+    display: flex;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0;
+    font-size: 1.25rem;
+    grid-template-columns: none;
+}
+.emoji-grid .menu-item > span:empty {
+    display: none;
+}
+@media (max-width: 767px) {
+    .from-line.single-identity {
+        right: 16px;
+    }
+}
+.send-countdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding-left: 4px;
+    font-size: 0.875rem;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.send-countdown .secondary {
+    min-height: 36px;
+    padding: 6px 18px;
+    color: var(--brand-accent);
+    font-weight: 600;
 }

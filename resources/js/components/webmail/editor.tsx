@@ -1,18 +1,21 @@
 import { useEffect } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, EditorContent, type Editor as TiptapEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Bold, Italic, List, ListOrdered, Undo2, Redo2 } from 'lucide-react';
 import { IconButton } from './ui';
+export type { TiptapEditor };
 export default function Editor({
     value,
     onChange,
     disabled,
     spellcheck = true,
+    onReady,
 }: {
     value: string;
     onChange: (value: string) => void;
     disabled: boolean;
     spellcheck?: boolean;
+    onReady?: (editor: TiptapEditor | null) => void;
 }) {
     const editor = useEditor({
         immediatelyRender: false,
@@ -33,6 +36,14 @@ export default function Editor({
     useEffect(() => {
         if (editor && !editor.isDestroyed) editor.setEditable(!disabled, false);
     }, [editor, disabled]);
+    useEffect(() => {
+        onReady?.(editor);
+        return () => onReady?.(null);
+    }, [editor, onReady]);
+    useEffect(() => {
+        if (editor && !editor.isDestroyed)
+            editor.view.dom.setAttribute('spellcheck', String(spellcheck));
+    }, [editor, spellcheck]);
     useEffect(() => {
         // React can retain a superseded editor until its next store update.
         // A destroyed Tiptap instance no longer has a document schema.
