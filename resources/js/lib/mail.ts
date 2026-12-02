@@ -152,14 +152,13 @@ export type MailProps = {
 export const isScheduled = (status: string) =>
     status === 'scheduled' || status === 'sending_scheduled';
 
+/** First letters of the first two words that start with a letter or digit, so "SEO | Debutify" gives "SD". */
 export const initials = (name: string) =>
-    name
-        .trim()
-        .split(/\s+/)
+    (name.match(/[\p{L}\p{N}][^\s]*/gu) ?? [])
         .slice(0, 2)
-        .map((s) => s[0])
+        .map((word) => [...word][0])
         .join('')
-        .toUpperCase();
+        .toUpperCase() || '?';
 export const byteText = (n: number) =>
     n < 1024 * 1024
         ? `${(n / 1024).toFixed(1)} KiB`
