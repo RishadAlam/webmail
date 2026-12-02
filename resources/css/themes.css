@@ -503,6 +503,20 @@ textarea,
             0 0 2px rgb(255 255 255 / 0.9),
             0 0 8px rgb(255 255 255 / 0.7);
     }
+    :root:not([data-background='none']) .mail-sidebar {
+        border-radius: 0 16px 16px 0;
+        background: rgb(255 255 255 / 0.42);
+        box-shadow: inset -1px 0 0 var(--glass-edge);
+        backdrop-filter: var(--glass-blur);
+    }
+    :root:not([data-background='none'])[data-text-background='dark']
+        .mail-sidebar {
+        background: rgb(0 0 0 / 0.32);
+    }
+    :root:not([data-background='none'])[data-text-background='light']
+        .mail-sidebar {
+        text-shadow: none;
+    }
     :root:not([data-background='none']) .compose-button,
     :root:not([data-background='none']) .account-avatar {
         text-shadow: none;
@@ -510,19 +524,59 @@ textarea,
     :root:not([data-background='none']) .compose-button {
         box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
     }
-    :root:not([data-background='none']) .search-bar {
-        background: color-mix(in srgb, var(--surface) 82%, transparent);
+    /* Glass: a tinted, blurred pane over the photo. The blur lives on ::before so the
+       pane never becomes the containing block for fixed menus inside it. */
+    :root:not([data-background='none']) {
+        --glass-edge: rgb(255 255 255 / 0.5);
+        --glass-shadow:
+            0 1px 2px rgb(0 0 0 / 0.06), 0 10px 30px rgb(0 0 0 / 0.12);
+        --glass-blur: blur(24px) saturate(160%);
     }
-    :root:not([data-background='none']) .search-bar:focus-within {
-        background: var(--surface);
+    :root.dark:not([data-background='none']) {
+        --glass-edge: rgb(255 255 255 / 0.09);
+        --glass-shadow:
+            0 1px 2px rgb(0 0 0 / 0.3), 0 14px 40px rgb(0 0 0 / 0.36);
+    }
+    :root:not([data-background='none']) :is(.mail-surface, .search-bar) {
+        position: relative;
+        isolation: isolate;
+        background: transparent;
     }
     :root:not([data-background='none']) .mail-surface {
-        background: color-mix(in srgb, var(--surface) 80%, transparent);
+        box-shadow: var(--glass-shadow);
+    }
+    :root:not([data-background='none'])
+        :is(.mail-surface, .search-bar)::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: color-mix(in srgb, var(--surface) 52%, transparent);
+        box-shadow: inset 0 0 0 1px var(--glass-edge);
+        backdrop-filter: var(--glass-blur);
+        pointer-events: none;
     }
     :root:not([data-background='none'])
         :is(.reading, .settings-shell)
-        .mail-surface {
+        .mail-surface::before {
+        background: color-mix(in srgb, var(--surface) 68%, transparent);
+    }
+    :root:not([data-background='none']) .search-bar::before {
+        background: color-mix(in srgb, var(--surface) 46%, transparent);
+    }
+    :root:not([data-background='none']) .search-bar:focus-within::before {
         background: var(--surface);
+    }
+    :root:not([data-background='none']) :is(.menu-panel, .sheet-popover) {
+        background: color-mix(in srgb, var(--surface) 80%, transparent);
+        backdrop-filter: var(--glass-blur);
+        box-shadow:
+            inset 0 0 0 1px var(--glass-edge),
+            var(--glass-shadow);
+    }
+    :root:not([data-background='none']) .sheet-popover .account-card {
+        background: color-mix(in srgb, var(--surface) 72%, transparent);
     }
     :root:not([data-background='none']) .message-row {
         background: transparent;
@@ -536,13 +590,13 @@ textarea,
         background: transparent;
     }
     :root:not([data-background='none']) .message-row.unread .row-inner {
-        background: color-mix(in srgb, var(--surface) 72%, transparent);
+        background: color-mix(in srgb, var(--surface) 46%, transparent);
     }
     :root:not([data-background='none']) .message-row.selected .row-inner {
         background: var(--selected);
     }
     :root:not([data-background='none']) .row-inner:is(:hover, :focus-within) {
-        background: var(--surface);
+        background: color-mix(in srgb, var(--surface) 92%, transparent);
     }
 }
 .photo-theme-grid {

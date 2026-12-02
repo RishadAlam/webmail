@@ -235,7 +235,7 @@ button.signin-chip:hover {
 }
 .signin-next:hover:not(:disabled) {
     background: color-mix(in srgb, var(--brand-accent) 92%, var(--ink));
-    box-shadow: 0 1px 3px 1px color-mix(in srgb, var(--ink) 15%, transparent);
+    box-shadow: 0 1px 3px 1px color-mix(in srgb, var(--shadow) 15%, transparent);
 }
 .signin-next:active:not(:disabled) {
     transform: scale(0.97);

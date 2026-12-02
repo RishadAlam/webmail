@@ -65,6 +65,7 @@ import {
 import { useCompose } from '@/components/webmail/compose';
 import { MessageAttachments } from '@/components/webmail/attachments';
 import { SearchOptions } from '@/components/webmail/search-options';
+import { adaptEmailToDark } from '@/lib/email-dark';
 import { useMailNavigation } from '@/lib/mail-navigation';
 import { useMailPreferences } from '@/lib/mail-preferences';
 import {
@@ -2800,6 +2801,20 @@ function MessageRow({
     );
 }
 
+function useDarkTheme() {
+    const read = () => document.documentElement.classList.contains('dark');
+    const [dark, setDark] = useState(read);
+    useEffect(() => {
+        const observer = new MutationObserver(() => setDark(read()));
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class'],
+        });
+        return () => observer.disconnect();
+    }, []);
+    return dark;
+}
+
 function SafeEmailFrame({
     messageId,
     title,
@@ -2810,6 +2825,7 @@ function SafeEmailFrame({
     const frame = useRef<HTMLIFrameElement>(null);
     const [height, setHeight] = useState(160);
     const [imagesHidden, setImagesHidden] = useState(false);
+    const dark = useDarkTheme();
     useEffect(() => {
         const element = frame.current;
         if (!element) return;
@@ -2841,6 +2857,10 @@ function SafeEmailFrame({
                     .querySelector('meta[name="webmail-images"]')
                     ?.getAttribute('content') === 'hidden',
             );
+            if (dark && !doc.documentElement.dataset.adapted) {
+                doc.documentElement.dataset.adapted = 'dark';
+                adaptEmailToDark(doc);
+            }
             lastWidth = -1;
             fit();
         };
@@ -2857,7 +2877,7 @@ function SafeEmailFrame({
             element.removeEventListener('load', load);
             observer.disconnect();
         };
-    }, [messageId]);
+    }, [messageId, dark]);
     return (
         <>
             {imagesHidden && (
@@ -2866,6 +2886,7 @@ function SafeEmailFrame({
                 </div>
             )}
             <iframe
+                key={dark ? 'dark' : 'light'}
                 ref={frame}
                 className="safe-email"
                 src={`/messages/${messageId}/html`}

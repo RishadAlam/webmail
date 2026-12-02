@@ -73,7 +73,7 @@ class ImportService
                     }
                     $mime = (new MailMimeParser)->parse($raw, false);
                     $headers = $this->addressMetadata($mime);
-                    $text = $mime->getTextContent() ?? strip_tags($mime->getHtmlContent() ?? '');
+                    $text = $mime->getTextContent() ?? HtmlText::from($mime->getHtmlContent() ?? '');
                     $html = $mime->getHtmlContent();
                     $bytes = strlen($raw) + strlen($text) + strlen($html ?? '') + strlen(json_encode($headers, JSON_THROW_ON_ERROR));
                     if (! app(StorageBudget::class)->permits($bytes) || $bytes > 3 * config('webmail.max_mime_bytes') || $box->used_bytes + $bytes > $box->quota_bytes || Mailbox::sum('used_bytes') + $bytes > config('webmail.organization_bytes')) {

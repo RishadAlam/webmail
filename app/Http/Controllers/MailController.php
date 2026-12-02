@@ -134,7 +134,7 @@ class MailController extends Controller
 
         return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
             .'<meta name="webmail-images" content="'.($imagesHidden ? 'hidden' : 'none').'">'
-            .'<style>html{color-scheme:light}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:0;padding:0 0 8px;overflow-wrap:anywhere;background:#fff}'
+            .'<style>html{color-scheme:light}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:0;padding:0 0 8px;overflow-wrap:anywhere;background:transparent}'
             .'pre{white-space:pre-wrap;font:inherit}a{color:#1155cc}blockquote{margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex}</style><body>'.$body.'</body></html>')
             ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
     }
