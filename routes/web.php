@@ -11,6 +11,7 @@ use App\Http\Controllers\ProviderConnectionController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Settings\MailSettingsController;
 use App\Http\Controllers\Settings\ThemePhotoController;
+use App\Http\Controllers\Settings\VacationController;
 use App\Http\Controllers\TrashController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,9 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/drafts/{draft}', [DraftController::class, 'update'])->middleware('throttle:60,1,draft-save');
     Route::delete('/drafts/{draft}', [DraftController::class, 'delete']);
     Route::post('/drafts/{draft}/send', [DraftController::class, 'send'])->middleware('throttle:10,1,send');
+    Route::put('/mail/{mailbox}/vacation', [VacationController::class, 'update'])->middleware('throttle:20,1,vacation');
+    Route::post('/drafts/{draft}/schedule', [DraftController::class, 'schedule'])->middleware('throttle:20,1,draft-schedule');
+    Route::delete('/drafts/{draft}/schedule', [DraftController::class, 'unschedule'])->middleware('throttle:20,1,draft-schedule');
     Route::post('/drafts/{draft}/resume-send', DeliveryRecoveryController::class)->middleware('throttle:10,1,send');
     Route::get('/admin', [AdminController::class, 'index']);
     Route::get('/admin/connection-settings', [AdminController::class, 'index'])->middleware('password.confirm');

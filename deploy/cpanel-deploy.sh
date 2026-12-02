@@ -69,6 +69,16 @@ on_failure() {
   fi
 }
 
+# Between deploys, the same cron sends due scheduled messages and vacation replies.
+# It is skipped while a deploy runs, after a failed deploy, and in maintenance mode.
+# The command makes no provider call unless something is due.
+send_due() {
+  [ -f artisan ] && [ ! -f deploy.running ] && [ ! -f deploy.failed ] && [ ! -f storage/framework/down ] || return 0
+  exec 8>"$APP_DIR/send-due.lock"
+  flock -n 8 || return 0
+  "$PHP_BIN" artisan webmail:send-due --no-interaction || echo "$(date -u +%FT%TZ) send-due failed; see storage/logs"
+}
+
 # All of the work is in main(): the release zip replaces this file while it runs,
 # and bash reads a function completely before it starts it.
 main() {
@@ -78,7 +88,10 @@ main() {
   TAG=
 
   cd "$APP_DIR"
-  [ -f deploy.ready ] || return 0
+  if [ ! -f deploy.ready ]; then
+    send_due
+    return 0
+  fi
   # Some hosts send SIGHUP to long cron processes. The PHP processes inherit this setting.
   trap '' HUP
   exec 9>"$APP_DIR/deploy.lock"

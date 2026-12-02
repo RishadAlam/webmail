@@ -7,6 +7,7 @@ use App\Enums\MailPalette;
 use App\Http\Controllers\Controller;
 use App\Models\Address;
 use App\Models\Contact;
+use App\Models\MailboxVacation;
 use App\Models\MailTemplate;
 use App\Models\User;
 use App\Services\MailWriting;
@@ -30,6 +31,8 @@ class MailSettingsController extends Controller
             'writingLimits' => ['contacts' => Contact::LIMIT, 'templates' => MailTemplate::LIMIT],
             'mailAccounts' => $mailboxes->map(fn ($mailbox) => $mailbox->only(['id', 'name', 'email'])),
             'sendAsIdentities' => $identities,
+            'vacations' => $request->user()->mailboxes()->wherePivot('can_send', true)->get()
+                ->map(fn ($mailbox) => VacationController::payload($mailbox, MailboxVacation::find($mailbox->id)))->values(),
         ]);
     }
 

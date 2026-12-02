@@ -87,6 +87,7 @@ class ImportService
                         'body_html' => $html ? $this->safe->html($html) : null, 'raw_mime' => $raw,
                         'has_attachments' => $mime->getAttachmentCount() > 0, 'logical_bytes' => $bytes]);
                     app(MailOrganization::class)->applyIncoming($message);
+                    app(VacationResponder::class)->consider($box, $message->refresh(), $mime);
                     DB::table('ingress_receipts')->insert(['id' => $item['id'], 'message_id' => $message->id, 'checksum' => $item['checksum'], 'created_at' => now(), 'updated_at' => now()]);
                     $box->increment('used_bytes', $bytes);
                 }, 3);

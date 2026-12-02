@@ -10,6 +10,10 @@ import {
 import { toast } from 'sonner';
 import { IconButton, Sheet } from '@/components/webmail/ui';
 import {
+    VacationSettings,
+    type VacationState,
+} from '@/components/webmail/vacation-settings';
+import {
     api,
     type Contact,
     type MailTemplate,
@@ -23,6 +27,7 @@ type MailSettingsProps = WritingTools & {
     writingLimits: { contacts: number; templates: number };
     mailAccounts: { id: number; name: string; email: string }[];
     sendAsIdentities: { mailbox_id: number; email: string }[];
+    vacations: VacationState[];
 };
 type ContactDraft = { id?: number; name: string; email: string };
 type TemplateDraft = {
@@ -187,6 +192,7 @@ export default function MailSettings({
     writingLimits,
     mailAccounts,
     sendAsIdentities,
+    vacations,
 }: MailSettingsProps) {
     const { preferences, updatePreferences } = useMailPreferences();
     const [contacts, setContacts] = useState(initialContacts);
@@ -588,6 +594,7 @@ export default function MailSettings({
                         void savePreference({ unread_badge })
                     }
                 />
+                <VacationSettings vacations={vacations ?? []} />
                 <details className="mail-account-details">
                     <summary>Accounts and sender addresses</summary>
                     {mailAccounts.length ? (

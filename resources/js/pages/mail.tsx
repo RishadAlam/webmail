@@ -2,8 +2,10 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import {
     Archive,
+    CalendarClock,
     Printer,
     Info,
+    FileText,
     Filter,
     ExternalLink,
     Ban,
@@ -176,7 +178,7 @@ export default function MailPage(props: MailProps) {
         [busy, setBusy] = useState(false),
         [more, setMore] = useState(false),
         [detail, setDetail] = useState<Message | null>(null),
-        [htmlView, setHtmlView] = useState<Record<number, boolean>>({});
+        [plainView, setPlainView] = useState<Record<number, boolean>>({});
     const scroll = useRef<HTMLDivElement>(null),
         listPosition = useRef(0),
         focusRow = useRef<number | null>(null),
@@ -421,6 +423,40 @@ export default function MailPage(props: MailProps) {
             mutating.current = false;
         }
     };
+    const ownAddresses = new Set(
+        [...(props.identities ?? []), mailbox?.email ?? '']
+            .filter(Boolean)
+            .map((email) => email.toLowerCase()),
+    );
+    const rowSender = (message: Message) => {
+        if (filters.folder === 'sent' && message.folder === 'sent')
+            return `To: ${message.to.join(', ') || '(no recipient)'}`;
+        return message.folder === 'sent' ||
+            ownAddresses.has(message.from_email.toLowerCase())
+            ? 'me'
+            : message.from_name || message.from_email;
+    };
+    const scheduledDrafts = drafts.filter((d) => d.status === 'scheduled');
+    const editableDrafts = drafts.filter((d) => d.status !== 'scheduled');
+    const cancelSchedule = async (draft: (typeof drafts)[number]) => {
+        try {
+            await api(`/drafts/${draft.id}/schedule`, 'DELETE');
+            setToast({ message: 'Scheduled send cancelled. The message is in Drafts.' });
+            router.reload({ only: ['drafts', 'counts'] });
+        } catch (cause) {
+            setToast({ message: (cause as Error).message, error: true });
+        }
+    };
+    const endVacation = async () => {
+        if (!mailbox) return;
+        try {
+            await api(`/mail/${mailbox.id}/vacation`, 'PUT', { enabled: false });
+            setToast({ message: 'Vacation responder turned off.' });
+            router.reload({ only: ['vacation'] });
+        } catch (cause) {
+            setToast({ message: (cause as Error).message, error: true });
+        }
+    };
     const blockSender = async (message: Message) => {
         if (!mailbox) return;
         try {
@@ -589,6 +625,23 @@ export default function MailPage(props: MailProps) {
     });
     const list = (
         <div className="message-list" ref={scroll} {...{ 'scroll-region': '' }}>
+            {props.vacation && (
+                <div className="vacation-banner" role="status">
+                    <span>
+                        <strong>Vacation responder is on</strong>
+                        {props.vacation.subject ? `: ${props.vacation.subject}` : ''}
+                        {props.vacation.ends_on
+                            ? ` · Ends ${new Date(`${props.vacation.ends_on}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+                            : ''}
+                    </span>
+                    <button type="button" onClick={() => void endVacation()}>
+                        End now
+                    </button>
+                    <Link href="/settings/mail#vacation" onClick={rememberMail}>
+                        Vacation settings
+                    </Link>
+                </div>
+            )}
             <div
                 className={`list-title ${filters.folder === 'inbox' && !filters.q && !filters.label ? 'list-title-inbox' : ''}`}
             >
@@ -615,7 +668,11 @@ export default function MailPage(props: MailProps) {
                     <span>
                         {filters.q
                             ? `Results for “${filters.q}”`
-                            : `${pagination?.total ?? drafts.length} messages`}
+                            : filters.folder === 'drafts'
+                              ? `${editableDrafts.length} drafts`
+                              : filters.folder === 'scheduled'
+                                ? `${scheduledDrafts.length} scheduled`
+                                : `${pagination?.total ?? 0} messages`}
                     </span>
                 ) : null}
             </div>
@@ -689,15 +746,44 @@ export default function MailPage(props: MailProps) {
                             })}
                     </nav>
                 )}
-            {filters.folder === 'drafts' ? (
+            {filters.folder === 'scheduled' ? (
                 <div>
-                    {drafts.length === 0 ? (
+                    {scheduledDrafts.length === 0 ? (
+                        <Empty
+                            title="Nothing scheduled"
+                            description="Use the arrow next to Send to choose when a message goes out."
+                        />
+                    ) : (
+                        scheduledDrafts.map((d) => (
+                            <div className="draft-row scheduled-row" key={d.id}>
+                                <CalendarClock size={22} />
+                                <span>
+                                    <strong>{d.subject || 'Untitled message'}</strong>
+                                    <small>
+                                        To {d.to.join(', ')} · Sends{' '}
+                                        {d.send_at ? fullDate(d.send_at).split(' (')[0] : ''}
+                                    </small>
+                                </span>
+                                <button
+                                    type="button"
+                                    className="secondary"
+                                    onClick={() => void cancelSchedule(d)}
+                                >
+                                    Cancel send
+                                </button>
+                            </div>
+                        ))
+                    )}
+                </div>
+            ) : filters.folder === 'drafts' ? (
+                <div>
+                    {editableDrafts.length === 0 ? (
                         <Empty
                             title="No saved drafts"
                             description="Start a message. Your draft will be saved here as you write."
                         />
                     ) : (
-                        drafts.map((d) => (
+                        editableDrafts.map((d) => (
                             <button
                                 className="draft-row"
                                 key={d.id}
@@ -713,6 +799,11 @@ export default function MailPage(props: MailProps) {
                                         {d.to.join(', ') || 'No recipients yet'}{' '}
                                         · {d.status}
                                     </small>
+                                    {d.schedule_error && (
+                                        <small className="schedule-error">
+                                            {d.schedule_error}
+                                        </small>
+                                    )}
                                 </span>
                                 <time>{dates(d.updated_at)}</time>
                                 <ChevronRight size={17} />
@@ -750,6 +841,11 @@ export default function MailPage(props: MailProps) {
                             index={index}
                             preferences={prefs}
                             labels={props.labels ?? []}
+                            sender={rowSender(message)}
+                            inboxChip={
+                                filters.folder !== 'inbox' &&
+                                message.folder === 'inbox'
+                            }
                             onSelect={() =>
                                 setSelected(
                                     selected.includes(message.id)
@@ -1029,6 +1125,21 @@ export default function MailPage(props: MailProps) {
                             >
                                 Message details
                             </MenuItem>
+                            {message.has_html && (
+                                <MenuItem
+                                    icon={FileText}
+                                    onSelect={() =>
+                                        setPlainView({
+                                            ...plainView,
+                                            [message.id]: !plainView[message.id],
+                                        })
+                                    }
+                                >
+                                    {plainView[message.id]
+                                        ? 'Show formatted message'
+                                        : 'Show plain text'}
+                                </MenuItem>
+                            )}
                             <MenuItem
                                 icon={Download}
                                 onSelect={() =>
@@ -1071,29 +1182,9 @@ export default function MailPage(props: MailProps) {
                                 message.delivery_status}
                         </div>
                     )}
-                    {message.has_html && (
-                        <div className="reader-notice">
-                            Remote images and active content are blocked.
-                            <button
-                                onClick={() =>
-                                    setHtmlView({
-                                        ...htmlView,
-                                        [message.id]: !htmlView[message.id],
-                                    })
-                                }
-                            >
-                                {htmlView[message.id]
-                                    ? 'Show plain text'
-                                    : 'Show safe HTML'}
-                            </button>
-                        </div>
-                    )}
-                    {htmlView[message.id] ? (
-                        <iframe
-                            className="safe-email"
-                            src={`/messages/${message.id}/html`}
-                            sandbox="allow-popups allow-popups-to-escape-sandbox"
-                            referrerPolicy="no-referrer"
+                    {message.has_html && !plainView[message.id] ? (
+                        <SafeEmailFrame
+                            messageId={message.id}
                             title={`Email from ${message.from_name || message.from_email}`}
                         />
                     ) : (
@@ -1706,9 +1797,12 @@ export default function MailPage(props: MailProps) {
                                 <>
                                     {pagination && (
                                         <span>
-                                            {pagination.total
-                                                ? `${pagination.from}–${pagination.to} of ${pagination.total}`
-                                                : '0 messages'}
+                                            {filters.folder === 'drafts' ||
+                                            filters.folder === 'scheduled'
+                                                ? `${(filters.folder === 'drafts' ? editableDrafts : scheduledDrafts).length} ${filters.folder === 'drafts' ? 'drafts' : 'scheduled'}`
+                                                : pagination.total
+                                                  ? `${pagination.from}–${pagination.to} of ${pagination.total}`
+                                                  : '0 messages'}
                                         </span>
                                     )}
                                     <IconButton
@@ -2384,6 +2478,8 @@ function MessageRow({
     index,
     preferences,
     labels,
+    sender,
+    inboxChip,
     onSelect,
     onOpen,
     onAction,
@@ -2395,6 +2491,8 @@ function MessageRow({
     index: number;
     preferences: Preferences;
     labels: MailLabel[];
+    sender: string;
+    inboxChip: boolean;
     onSelect: () => void;
     onOpen: () => void;
     onAction: (action: string) => void;
@@ -2476,7 +2574,11 @@ function MessageRow({
                         {selected ? (
                             <Check size={19} />
                         ) : (
-                            initials(message.from_name || message.from_email)
+                            initials(
+                                sender === 'me' || sender.startsWith('To: ')
+                                    ? message.from_name || message.from_email
+                                    : sender,
+                            )
                         )}
                     </span>
                 </label>
@@ -2499,10 +2601,13 @@ function MessageRow({
                         if (Math.abs(drag) < 24) onOpen();
                     }}
                 >
-                    <span className="row-sender">
-                        {message.from_name || message.from_email}
-                    </span>
+                    <span className="row-sender">{sender}</span>
                     <span className="row-content">
+                        {inboxChip && (
+                            <span className="message-label folder-chip">
+                                Inbox
+                            </span>
+                        )}
                         {message.labels?.slice(0, 2).map((name) => (
                             <span
                                 key={name}
@@ -2598,5 +2703,61 @@ function MessageRow({
                 )}
             </div>
         </li>
+    );
+}
+
+function SafeEmailFrame({ messageId, title }: { messageId: number; title: string }) {
+    const frame = useRef<HTMLIFrameElement>(null);
+    const [height, setHeight] = useState(160);
+    const [imagesHidden, setImagesHidden] = useState(false);
+    useEffect(() => {
+        const element = frame.current;
+        if (!element) return;
+        let observer: ResizeObserver | null = null;
+        const measure = () => {
+            const doc = element.contentDocument;
+            if (!doc?.documentElement) return;
+            setHeight(Math.max(60, doc.documentElement.scrollHeight));
+        };
+        const load = () => {
+            const doc = element.contentDocument;
+            if (!doc) return;
+            setImagesHidden(
+                doc.querySelector('meta[name="webmail-images"]')?.getAttribute('content') === 'hidden',
+            );
+            measure();
+            observer?.disconnect();
+            observer = new ResizeObserver(measure);
+            observer.observe(doc.documentElement);
+        };
+        element.addEventListener('load', load);
+        // A cached frame can finish loading before this effect attaches its listener.
+        if (
+            element.contentDocument?.readyState === 'complete' &&
+            element.contentDocument.URL !== 'about:blank'
+        )
+            load();
+        return () => {
+            element.removeEventListener('load', load);
+            observer?.disconnect();
+        };
+    }, [messageId]);
+    return (
+        <>
+            {imagesHidden && (
+                <div className="reader-notice">
+                    Images in this message are hidden to protect your privacy.
+                </div>
+            )}
+            <iframe
+                ref={frame}
+                className="safe-email"
+                src={`/messages/${messageId}/html`}
+                sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                referrerPolicy="no-referrer"
+                title={title}
+                style={{ height }}
+            />
+        </>
     );
 }

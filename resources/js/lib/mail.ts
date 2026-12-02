@@ -40,6 +40,9 @@ export type Draft = {
     status: string;
     updated_at: string;
     attachments: MailAttachment[];
+    kind?: string;
+    send_at?: string | null;
+    schedule_error?: string | null;
 };
 export type MailAttachment = {
     id: string;
@@ -121,6 +124,7 @@ export type MailProps = {
     drafts: Draft[];
     identities: string[];
     counts: Record<string, number>;
+    vacation?: { subject: string | null; ends_on: string | null } | null;
     category_counts?: Record<
         string,
         { total: number; unread: number; senders?: string[] }

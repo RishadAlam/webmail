@@ -13,6 +13,7 @@ use App\Services\MailAttachments;
 use App\Services\MailWriting;
 use App\Services\StorageBudget;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -103,6 +104,7 @@ class DraftController extends Controller
         $saved = DB::transaction(function () use ($draft, $data) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            abort_if($current->status === 'scheduled', 409, 'This message is scheduled. Cancel the scheduled send to edit it.');
             abort_unless(in_array($current->status, ['draft', 'held']), 409, 'A send intent already exists. This draft is retained for reference and cannot be resent.');
             abort_unless($current->version === $data['version'], 409, 'Another tab saved this draft. Your unsaved changes are still open; copy them before reloading.');
             $attachmentBytes = (int) DraftAttachment::where('draft_id', $current->id)->sum('logical_bytes');
@@ -124,11 +126,11 @@ class DraftController extends Controller
     public function delete(Request $request, Draft $draft): mixed
     {
         $this->authorizeDraft($request, $draft);
-        abort_unless(in_array($draft->status, ['draft', 'held']), 409, 'Delivery records cannot be discarded.');
+        abort_unless(in_array($draft->status, ['draft', 'held', 'scheduled']), 409, 'Delivery records cannot be discarded.');
         DB::transaction(function () use ($draft) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($current->status, ['draft', 'held']), 409, 'Delivery records cannot be discarded.');
+            abort_unless(in_array($current->status, ['draft', 'held', 'scheduled']), 409, 'Delivery records cannot be discarded.');
             Mailbox::whereKey($current->mailbox_id)->decrement('used_bytes', $current->logical_bytes);
             $current->delete();
         });
@@ -140,9 +142,48 @@ class DraftController extends Controller
     {
         $this->authorizeDraft($request, $draft);
         $data = $request->validate(['version' => 'required|integer|min:1']);
+        abort_if($draft->status === 'scheduled', 409, 'This message is scheduled. Cancel the scheduled send first.');
         $result = $delivery->send($request->user(), $draft, $data['version']);
 
         return response()->json($result, $result['status'] === 'held' ? 422 : 200);
+    }
+
+    public function schedule(Request $request, Draft $draft): mixed
+    {
+        $this->authorizeDraft($request, $draft);
+        $data = $request->validate([
+            'version' => 'required|integer|min:1',
+            'send_at' => 'required|date|after:'.now()->addMinute()->toIso8601String().'|before_or_equal:'.now()->addYear()->toIso8601String(),
+        ], ['send_at.after' => 'Choose a time at least two minutes from now.', 'send_at.before_or_equal' => 'Choose a time within the next year.']);
+        abort_unless($draft->kind === 'message', 409, 'This message cannot be scheduled.');
+        $recipients = [...$draft->to, ...$draft->cc, ...$draft->bcc];
+        validator(['to' => $draft->to, 'recipients' => $recipients], ['to' => 'required|array|min:1|max:20', 'recipients' => 'array|max:20', 'recipients.*' => 'required|email:rfc|max:254'],
+            ['to.required' => 'Add at least one recipient before scheduling.', 'to.min' => 'Add at least one recipient before scheduling.'])->validate();
+        abort_unless(Address::where('mailbox_id', $draft->mailbox_id)->where('email', $draft->from_email)->where('active', true)->exists(), 403, 'This sender identity is not authorized.');
+        $saved = DB::transaction(function () use ($draft, $data) {
+            $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($current->status, ['draft', 'held'], true), 409, 'This draft can no longer be scheduled.');
+            abort_unless($current->version === $data['version'], 409, 'The draft changed. Reload its saved version before scheduling.');
+            $current->update(['status' => 'scheduled', 'send_at' => Carbon::parse($data['send_at'])->utc(), 'schedule_error' => null]);
+
+            return $current;
+        });
+
+        return response()->json($saved);
+    }
+
+    public function unschedule(Request $request, Draft $draft): mixed
+    {
+        $this->authorizeDraft($request, $draft);
+        $saved = DB::transaction(function () use ($draft) {
+            $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
+            abort_unless($current->status === 'scheduled', 409, 'This message is no longer scheduled. It may already have been sent.');
+            $current->update(['status' => 'draft', 'send_at' => null, 'schedule_error' => null]);
+
+            return $current;
+        });
+
+        return response()->json($saved);
     }
 
     private function authorizeDraft(Request $request, Draft $draft): void

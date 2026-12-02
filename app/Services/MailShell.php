@@ -18,7 +18,7 @@ class MailShell
     }
 
     /** @return array<string, int> */
-    public function counts(Mailbox $mailbox, User $user, ?int $draftCount = null): array
+    public function counts(Mailbox $mailbox, User $user, ?int $draftCount = null, ?int $scheduledCount = null): array
     {
         $counts = Message::where('mailbox_id', $mailbox->id)->selectRaw('folder, count(*) as total')->groupBy('folder')->pluck('total', 'folder')->map(fn ($total) => (int) $total)->all();
         $counts['unread'] = Message::where('mailbox_id', $mailbox->id)->where('folder', 'inbox')->where('is_read', false)->count();
@@ -27,7 +27,9 @@ class MailShell
             $this->search->folder($query, $view);
             $counts[$view] = $query->count();
         }
-        $counts['drafts'] = $draftCount ?? Draft::where('user_id', $user->id)->where('mailbox_id', $mailbox->id)->whereNotIn('status', ['accepted', 'delivered'])->count();
+        $drafts = Draft::where('user_id', $user->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message');
+        $counts['drafts'] = $draftCount ?? (clone $drafts)->whereNotIn('status', ['accepted', 'delivered', 'scheduled'])->count();
+        $counts['scheduled'] = $scheduledCount ?? (clone $drafts)->where('status', 'scheduled')->count();
 
         return $counts;
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AutoSender;
 use App\Services\ConnectionConfiguration;
 use App\Services\ImportService;
 use Illuminate\Http\Request;
@@ -19,6 +20,9 @@ class InternalSyncController
         abort_unless(hash_equals($expected, $request->header('X-Webmail-Signature', '')), 401);
         abort_unless(Cache::add('ingress-nonce:'.$nonce, true, 600), 401);
 
-        return response()->json($importer->sync());
+        $result = $importer->sync();
+        app(AutoSender::class)->runQuietly();
+
+        return response()->json($result);
     }
 }

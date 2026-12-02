@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class MailSearch
 {
-    public const FOLDERS = ['inbox', 'starred', 'important', 'snoozed', 'sent', 'drafts', 'archive', 'spam', 'trash', 'all'];
+    public const FOLDERS = ['inbox', 'starred', 'important', 'snoozed', 'sent', 'drafts', 'scheduled', 'archive', 'spam', 'trash', 'all'];
 
     /** @return list<array{operator: string, value: string}> */
     public function parse(string $input): array

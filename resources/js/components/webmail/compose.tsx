@@ -14,7 +14,9 @@ import {
 import {
     ArrowLeft,
     ArrowUpRight,
+    CalendarClock,
     Check,
+    ChevronDown,
     Maximize2,
     Minimize2,
     Link2,
@@ -35,8 +37,10 @@ import {
     type WritingTools,
 } from '@/lib/mail';
 import { useMailPreferences } from '@/lib/mail-preferences';
-import { IconButton, Menu, MenuCheck, Sheet } from './ui';
+import { IconButton, Menu, MenuCheck, MenuItem, Sheet } from './ui';
 import { EmojiMenu, LinkBar, insertSignature } from './compose-tools';
+import { ScheduleSendSheet, formatSendTime } from './schedule-send';
+import { toast } from 'sonner';
 import type { TiptapEditor } from './editor';
 const Editor = lazy(() => import('./editor'));
 type Value = {
@@ -149,6 +153,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         [formatting, setFormatting] = useState(false),
         [linkOpen, setLinkOpen] = useState(false),
         [sendCountdown, setSendCountdown] = useState<number | null>(null),
+        [scheduling, setScheduling] = useState(false),
         [editorInstance, setEditorInstance] = useState<TiptapEditor | null>(
             null,
         ),
@@ -472,6 +477,20 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             cancelDelayedSend();
             void sendNow();
         }, 1000);
+    };
+    const scheduleSend = async (when: Date) => {
+        if (!current.current) return;
+        if (!(await flush())) throw new Error('The draft could not be saved. Try again.');
+        const d = current.current;
+        const saved = await api<Draft>(`/drafts/${d.id}/schedule`, 'POST', {
+            version: d.version,
+            send_at: when.toISOString(),
+        });
+        current.current = { ...d, ...saved };
+        setDraft(current.current);
+        setScheduling(false);
+        toast.success(`Send scheduled for ${formatSendTime(when)}`);
+        await close();
     };
     const undoSend = () => {
         cancelDelayedSend();
@@ -1173,14 +1192,30 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                 </button>
                                             </span>
                                         ) : (
-                                            <button
-                                                className="primary send-desktop"
-                                                onClick={() => void send()}
-                                                disabled={sending || !!locked}
-                                            >
-                                                <Send size={17} />
-                                                {sending ? 'Sending…' : 'Send'}
-                                            </button>
+                                            <span className="send-split">
+                                                <button
+                                                    className="primary send-desktop"
+                                                    onClick={() => void send()}
+                                                    disabled={sending || !!locked}
+                                                >
+                                                    <Send size={17} />
+                                                    {sending ? 'Sending…' : 'Send'}
+                                                </button>
+                                                <Menu
+                                                    icon={ChevronDown}
+                                                    label="More send options"
+                                                    disabled={sending || !!locked}
+                                                >
+                                                    <MenuItem
+                                                        icon={CalendarClock}
+                                                        onSelect={() =>
+                                                            setScheduling(true)
+                                                        }
+                                                    >
+                                                        Schedule send
+                                                    </MenuItem>
+                                                </Menu>
+                                            </span>
                                         )}
                                         <button
                                             type="button"
@@ -1316,6 +1351,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                     </Dialog.Portal>
                 )}
             </Dialog.Root>
+            <ScheduleSendSheet
+                open={scheduling}
+                onClose={() => setScheduling(false)}
+                onSchedule={scheduleSend}
+            />
             <Sheet
                 open={confirmDiscard}
                 onClose={() => setConfirmDiscard(false)}

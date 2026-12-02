@@ -78,6 +78,9 @@ class DeliveryService
             if ($draft->in_reply_to) {
                 $payload['headers'] = ['In-Reply-To' => $draft->in_reply_to, 'References' => $draft->in_reply_to];
             }
+            if ($draft->kind === 'vacation') {
+                $payload['headers'] = [...($payload['headers'] ?? []), 'Auto-Submitted' => 'auto-replied', 'X-Auto-Response-Suppress' => 'All'];
+            }
             $intent = SendIntent::create(['id' => $intentId, 'draft_id' => $draft->id, 'user_id' => $user->id, 'mailbox_id' => $box->id, 'payload' => $payload, 'recipients' => count($recipients), 'status' => 'queued']);
             DB::table('quota_ledger')->insert(['intent_id' => $intent->id, 'recipients' => count($recipients), 'created_at' => now()]);
             $box->increment('used_bytes', $growth);

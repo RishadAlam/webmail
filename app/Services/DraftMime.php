@@ -29,6 +29,10 @@ class DraftMime
         if ($draft->in_reply_to) {
             $mime->getHeaders()->addIdHeader('In-Reply-To', trim($draft->in_reply_to, '<>'));
         }
+        if ($draft->kind === 'vacation') {
+            $mime->getHeaders()->addTextHeader('Auto-Submitted', 'auto-replied');
+            $mime->getHeaders()->addTextHeader('X-Auto-Response-Suppress', 'All');
+        }
         $files = DraftAttachment::where('draft_id', $draft->id)->orderBy('id')->limit(MailAttachments::MAX_FILES + 1)->get();
         abort_if($files->count() > MailAttachments::MAX_FILES || $files->sum('size') > MailAttachments::MAX_RAW_BYTES, 422,
             'This draft exceeds the attachment limits. Your saved files are retained.');

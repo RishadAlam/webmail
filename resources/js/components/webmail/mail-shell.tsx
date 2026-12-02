@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
     Archive,
     ArrowRight,
+    CalendarClock,
     Camera,
     Check,
     ChevronDown,
@@ -61,6 +62,7 @@ export const primaryFolders: readonly Folder[] = [
 ];
 export const moreFolders: readonly Folder[] = [
     ['important', 'Important', Flag],
+    ['scheduled', 'Scheduled', CalendarClock],
     ['archive', 'Archive', Archive],
     ['all', 'All mail', Mails],
     ['spam', 'Spam', TriangleAlert],
@@ -147,7 +149,10 @@ export function MailSidebar({
             activeFolder === key &&
             !activeLabel &&
             (key !== 'inbox' || tabbed);
-        const total = count(key);
+        // Like Gmail, only Inbox (unread), Drafts and Scheduled show a number.
+        const total = ['inbox', 'drafts', 'scheduled'].includes(key)
+            ? count(key)
+            : 0;
         return (
             <Link
                 key={key}

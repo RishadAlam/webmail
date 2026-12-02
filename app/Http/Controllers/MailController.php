@@ -7,8 +7,10 @@ use App\Models\Address;
 use App\Models\Draft;
 use App\Models\Mailbox;
 use App\Models\MailboxLabel;
+use App\Models\MailboxVacation;
 use App\Models\Message;
 use App\Models\User;
+use App\Services\AutoSender;
 use App\Services\ImportService;
 use App\Services\MailOrganization;
 use App\Services\MailSearch;
@@ -20,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use ZBateson\MailMimeParser\MailMimeParser;
 
 class MailController extends Controller
 {
@@ -101,14 +104,16 @@ class MailController extends Controller
                 'messages' => $items->map(fn ($m) => [...$m->toArray(), 'is_read' => true, 'has_html' => (bool) $m->body_html]),
                 'pagination' => ['total' => $threadPage->total(), 'older' => $threadPage->nextPageUrl(), 'newer' => $threadPage->previousPageUrl()]];
         }
-        $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
-        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->count());
+        $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
+        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->where('status', '!=', 'scheduled')->count(), $drafts->where('status', 'scheduled')->count());
+        $vacation = MailboxVacation::find($mailbox->id);
 
         return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->body_text ?? '', 0, 240)]), 'thread' => $conversation,
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,
             'labels' => $labels->map->only(['id', 'name', 'color'])->values(), 'search_error' => $searchError,
             'filters' => ['folder' => $folder, 'q' => $q, 'unread' => $unread, 'page' => $page->currentPage(), 'label' => $label?->id, 'category' => $category],
             'category_counts' => $categoryCounts,
+            'vacation' => $vacation?->activeNow() ? ['subject' => $vacation->subject, 'ends_on' => $vacation->ends_on?->toDateString()] : null,
             'pagination' => ['from' => $page->firstItem(), 'to' => $page->lastItem(), 'total' => $page->total(), 'next' => $page->nextPageUrl(), 'prev' => $page->previousPageUrl()],
             'simulation' => config('webmail.provider') === 'mock']);
     }
@@ -116,10 +121,22 @@ class MailController extends Controller
     public function html(Message $message, SafeMail $safe): mixed
     {
         Gate::authorize('view', Mailbox::findOrFail($message->mailbox_id));
-        $body = $safe->html($message->body_html ?? '<p>'.e($message->body_text).'</p>');
+        // Re-sanitize from the retained original so older mail also keeps its formatting.
+        $source = null;
+        try {
+            $source = (new MailMimeParser)->parse((string) $message->raw_mime, false)->getHtmlContent();
+        } catch (\Throwable) {
+            $source = null;
+        }
+        $source ??= $message->body_html;
+        $imagesHidden = $source !== null && stripos($source, '<img') !== false;
+        $body = $source !== null ? $safe->display($source) : '<pre>'.e($message->body_text).'</pre>';
 
-        return response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.65 system-ui,sans-serif;color:#202124;margin:16px;overflow-wrap:anywhere}table{border-collapse:collapse;max-width:none}td,th{min-width:8rem;padding:.4rem;vertical-align:top}pre{white-space:pre-wrap}a{color:#0b57d0}</style><body>'.$body.'</body></html>')
-            ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
+        return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            .'<meta name="webmail-images" content="'.($imagesHidden ? 'hidden' : 'none').'">'
+            .'<style>html{color-scheme:light}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:0;padding:0 0 8px;overflow-wrap:anywhere;background:#fff}'
+            .'pre{white-space:pre-wrap;font:inherit}a{color:#1155cc}blockquote{margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex}</style><body>'.$body.'</body></html>')
+            ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
     }
 
     /**
@@ -271,6 +288,8 @@ class MailController extends Controller
             report($error);
 
             return response()->json(['message' => 'New mail could not be checked. Try again in a few minutes.'], 503);
+        } finally {
+            app(AutoSender::class)->runQuietly();
         }
 
         return response()->json([...$result, 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);
