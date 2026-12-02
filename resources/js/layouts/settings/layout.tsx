@@ -1,6 +1,8 @@
 import { Link } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { useCurrentUrl } from '@/hooks/use-current-url';
+import { useMailNavigation } from '@/lib/mail-navigation';
 import { cn, toUrl } from '@/lib/utils';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
@@ -36,10 +38,21 @@ const sidebarNavItems: NavItem[] = [
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
+    const navigation = useMailNavigation();
 
     return (
-        <div className="settings-layout py-6">
-            <h1 className="settings-title">Settings</h1>
+        <div className="settings-layout">
+            <div className="settings-title-row">
+                <Link
+                    href={navigation.location?.url ?? '/mail'}
+                    className="icon-button"
+                    aria-label="Back to mail"
+                    title="Back to mail"
+                >
+                    <ArrowLeft size={20} strokeWidth={1.7} />
+                </Link>
+                <h1 className="settings-title">Settings</h1>
+            </div>
             <nav className="settings-tabs" aria-label="Settings">
                 {sidebarNavItems.map((item, index) => (
                     <Link

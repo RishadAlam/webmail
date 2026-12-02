@@ -196,7 +196,10 @@ async function selectMessage(page: Page, subject: string) {
 }
 
 async function moreMenu(page: Page) {
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page
+        .getByRole('main')
+        .getByRole('button', { name: 'More', exact: true })
+        .click();
     return page.getByRole('menu');
 }
 
@@ -468,6 +471,10 @@ test('workflows: importance and snooze have explicit views, return actions and U
             .getByRole('menuitem', { name: 'Mark as important', exact: true })
             .click(),
     );
+    await page
+        .getByRole('navigation', { name: 'Mail folders' })
+        .getByRole('button', { name: 'More', exact: true })
+        .click();
     await page
         .getByRole('navigation', { name: 'Mail folders' })
         .getByRole('link', { name: /^Important/ })
@@ -825,10 +832,12 @@ test('workflows: saving a minimized dirty draft preserves the destination organi
         .getByRole('link', { name: 'Manage labels and filters', exact: true })
         .click();
     await expect(page).toHaveURL(`${baseURL}${organizationURL}`);
-    await expect(page.getByText(sourceLabel, { exact: true })).toBeVisible();
-    await expect(page.getByText(destinationLabel, { exact: true })).toHaveCount(
-        0,
-    );
+    await expect(
+        page.getByRole('main').getByText(sourceLabel, { exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('main').getByText(destinationLabel, { exact: true }),
+    ).toHaveCount(0);
     await page
         .getByRole('button', { name: 'Restore compose', exact: true })
         .click();
@@ -860,9 +869,11 @@ test('workflows: saving a minimized dirty draft preserves the destination organi
         String(destination!.id),
     );
     await expect(
-        page.getByText(destinationLabel, { exact: true }),
+        page.getByRole('main').getByText(destinationLabel, { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText(sourceLabel, { exact: true })).toHaveCount(0);
+    await expect(
+        page.getByRole('main').getByText(sourceLabel, { exact: true }),
+    ).toHaveCount(0);
     await page
         .getByRole('button', { name: 'Restore compose', exact: true })
         .click();
@@ -1054,7 +1065,7 @@ test('workflows: settings and Appearance share preferences while the same draft 
         page.getByRole('radio', { name: 'Below inbox', exact: true }),
     ).toBeChecked();
     await page
-        .locator('.admin-header')
+        .locator('.settings-title-row')
         .getByRole('link', { name: 'Back to mail', exact: true })
         .click();
     await expect(page).toHaveURL(/\/mail\/\d+/);
@@ -1111,7 +1122,10 @@ test('workflows: private writing tools append safely and attachments survive reo
             .click(),
     );
     await page.getByLabel('Template name', { exact: true }).fill(templateName);
-    await page.getByLabel(/^Subject/).fill('A suggested template subject');
+    await page
+        .getByLabel(/^Subject/)
+        .and(page.locator(':not([placeholder])'))
+        .fill('A suggested template subject');
     await page.getByLabel('Template text', { exact: true }).fill(templateBody);
     const template = await uiMutation<{ template: { id: number } }>(
         page,

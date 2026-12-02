@@ -7,11 +7,14 @@ use App\Models\Address;
 use App\Models\Draft;
 use App\Models\Mailbox;
 use App\Models\MailboxLabel;
+use App\Models\MailboxVacation;
 use App\Models\Message;
 use App\Models\User;
+use App\Services\AutoSender;
 use App\Services\ImportService;
 use App\Services\MailOrganization;
 use App\Services\MailSearch;
+use App\Services\MailShell;
 use App\Services\SafeMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -19,10 +22,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use ZBateson\MailMimeParser\MailMimeParser;
 
 class MailController extends Controller
 {
-    public function __construct(private MailOrganization $organization, private MailSearch $search) {}
+    public function __construct(private MailOrganization $organization, private MailSearch $search, private MailShell $shell) {}
 
     public function index(Request $request, ?Mailbox $mailbox = null, ?string $thread = null): mixed
     {
@@ -32,6 +36,7 @@ class MailController extends Controller
             return Inertia::render('mail', ['mailbox' => null, 'mailboxes' => [], 'messages' => [], 'thread' => null, 'drafts' => [], 'identities' => [], 'labels' => [], 'counts' => [], 'filters' => ['label' => null, 'category' => null], 'search_error' => null, 'pagination' => null, 'simulation' => config('webmail.provider') === 'mock']);
         }
         Gate::authorize('view', $mailbox);
+        $this->shell->remember($request, $mailbox);
         $request->validate(['folder' => 'sometimes|in:'.implode(',', MailSearch::FOLDERS), 'q' => 'sometimes|nullable|string|max:200',
             'label' => 'sometimes|nullable|integer|min:1', 'category' => 'sometimes|nullable|in:'.implode(',', MailOrganization::CATEGORIES)]);
         $this->organization->resolveSnoozes($mailbox);
@@ -66,21 +71,19 @@ class MailController extends Controller
         if ($label) {
             $query->whereJsonContains('labels', $label->name);
         }
+        $preferences = $request->user()->preferences ?? [];
+        $enabledCategories = MailOrganization::enabledCategories($preferences);
+        $primaryCategories = ['primary', ...array_values(array_diff(MailOrganization::CATEGORIES, ['primary', ...$enabledCategories]))];
         $categoryCounts = [];
-        if ($folder === 'inbox' && $q === '' && ! $label && $searchError === null) {
-            $inbox = Message::where('mailbox_id', $mailbox->id);
-            $this->search->folder($inbox, 'inbox');
-            $categoryCounts = $inbox->toBase()->selectRaw('category, count(*) as total, sum(case when is_read then 0 else 1 end) as unread')
-                ->groupBy('category')->get()
-                ->mapWithKeys(fn ($row) => [$row->category => ['total' => (int) $row->total, 'unread' => (int) $row->unread]])->all();
-            if ($category === null && collect($categoryCounts)->except('primary')->sum('total') > 0) {
-                $category = 'primary';
-            }
+        if ($folder === 'inbox' && $q === '' && ! $label && $searchError === null && $enabledCategories !== []) {
+            $categoryCounts = $this->categoryCounts($mailbox, $enabledCategories, $primaryCategories);
+            $category ??= 'primary';
         }
-        if ($category !== null) {
+        if ($category === 'primary') {
+            $query->whereIn('category', $primaryCategories);
+        } elseif ($category !== null) {
             $query->where('category', $category);
         }
-        $preferences = $request->user()->preferences ?? [];
         $pageSize = in_array($preferences['page_size'] ?? 30, [10, 30, 50, 100], true) ? ($preferences['page_size'] ?? 30) : 30;
         if ($folder === 'inbox') {
             match ($preferences['inbox_order'] ?? 'newest') {
@@ -101,21 +104,16 @@ class MailController extends Controller
                 'messages' => $items->map(fn ($m) => [...$m->toArray(), 'is_read' => true, 'has_html' => (bool) $m->body_html]),
                 'pagination' => ['total' => $threadPage->total(), 'older' => $threadPage->nextPageUrl(), 'newer' => $threadPage->previousPageUrl()]];
         }
-        $counts = Message::where('mailbox_id', $mailbox->id)->selectRaw('folder, count(*) as total')->groupBy('folder')->pluck('total', 'folder');
-        $counts['unread'] = Message::where('mailbox_id', $mailbox->id)->where('folder', 'inbox')->where('is_read', false)->count();
-        foreach (['all', 'starred', 'important', 'snoozed'] as $view) {
-            $countQuery = Message::where('mailbox_id', $mailbox->id);
-            $this->search->folder($countQuery, $view);
-            $counts[$view] = $countQuery->count();
-        }
-        $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
-        $counts['drafts'] = $drafts->count();
+        $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
+        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->whereNotIn('status', Draft::SCHEDULED)->count(), $drafts->whereIn('status', Draft::SCHEDULED)->count());
+        $vacation = MailboxVacation::find($mailbox->id);
 
         return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->body_text ?? '', 0, 240)]), 'thread' => $conversation,
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,
             'labels' => $labels->map->only(['id', 'name', 'color'])->values(), 'search_error' => $searchError,
             'filters' => ['folder' => $folder, 'q' => $q, 'unread' => $unread, 'page' => $page->currentPage(), 'label' => $label?->id, 'category' => $category],
             'category_counts' => $categoryCounts,
+            'vacation' => $vacation?->activeNow() ? ['subject' => $vacation->subject, 'ends_on' => $vacation->ends_on?->toDateString()] : null,
             'pagination' => ['from' => $page->firstItem(), 'to' => $page->lastItem(), 'total' => $page->total(), 'next' => $page->nextPageUrl(), 'prev' => $page->previousPageUrl()],
             'simulation' => config('webmail.provider') === 'mock']);
     }
@@ -123,10 +121,51 @@ class MailController extends Controller
     public function html(Message $message, SafeMail $safe): mixed
     {
         Gate::authorize('view', Mailbox::findOrFail($message->mailbox_id));
-        $body = $safe->html($message->body_html ?? '<p>'.e($message->body_text).'</p>');
+        // Re-sanitize from the retained original so older mail also keeps its formatting.
+        $source = null;
+        try {
+            $source = (new MailMimeParser)->parse((string) $message->raw_mime, false)->getHtmlContent();
+        } catch (\Throwable) {
+            $source = null;
+        }
+        $source ??= $message->body_html;
+        $imagesHidden = $source !== null && stripos($source, '<img') !== false;
+        $body = $source !== null ? $safe->display($source) : '<pre>'.e($message->body_text).'</pre>';
 
-        return response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><style>body{font:16px/1.65 system-ui,sans-serif;color:#202124;margin:16px;overflow-wrap:anywhere}table{border-collapse:collapse;max-width:none}td,th{min-width:8rem;padding:.4rem;vertical-align:top}pre{white-space:pre-wrap}a{color:#0b57d0}</style><body>'.$body.'</body></html>')
-            ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
+        return response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+            .'<meta name="webmail-images" content="'.($imagesHidden ? 'hidden' : 'none').'">'
+            .'<style>html{color-scheme:light}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:0;padding:0 0 8px;overflow-wrap:anywhere;background:#fff}'
+            .'pre{white-space:pre-wrap;font:inherit}a{color:#1155cc}blockquote{margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex}</style><body>'.$body.'</body></html>')
+            ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
+    }
+
+    /**
+     * Inbox tab counts. Turned-off categories count as Primary, like Gmail.
+     *
+     * @param  list<string>  $enabled
+     * @param  list<string>  $primary
+     * @return array<string, array{total: int, unread: int, senders: list<string>}>
+     */
+    private function categoryCounts(Mailbox $mailbox, array $enabled, array $primary): array
+    {
+        $inbox = Message::where('mailbox_id', $mailbox->id);
+        $this->search->folder($inbox, 'inbox');
+        $rows = (clone $inbox)->toBase()->selectRaw('category, count(*) as total, sum(case when is_read then 0 else 1 end) as unread')
+            ->groupBy('category')->get()->keyBy('category');
+        $counts = [];
+        foreach (['primary', ...$enabled] as $key) {
+            $members = $key === 'primary' ? $primary : [$key];
+            $senders = $key === 'primary' ? [] : (clone $inbox)->where('category', $key)->where('is_read', false)
+                ->orderByDesc('created_at')->limit(12)->get(['from_name', 'from_email'])
+                ->map(fn ($message) => $message->from_name ?: $message->from_email)->unique()->take(3)->values()->all();
+            $counts[$key] = [
+                'total' => (int) collect($members)->sum(fn ($member) => $rows[$member]->total ?? 0),
+                'unread' => (int) collect($members)->sum(fn ($member) => $rows[$member]->unread ?? 0),
+                'senders' => array_values($senders),
+            ];
+        }
+
+        return $counts;
     }
 
     public function original(Request $request, Message $message): mixed
@@ -249,6 +288,8 @@ class MailController extends Controller
             report($error);
 
             return response()->json(['message' => 'New mail could not be checked. Try again in a few minutes.'], 503);
+        } finally {
+            app(AutoSender::class)->runAfterResponse();
         }
 
         return response()->json([...$result, 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);

@@ -4,14 +4,17 @@ import { Check, X, type LucideIcon } from 'lucide-react';
 import { useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { PRODUCT_NAME, PRODUCT_BYLINE, PRODUCT_TITLE } from '@/lib/brand';
+import { initials } from '@/lib/mail';
 export function IconButton({
     icon: Icon,
     label,
     onClick,
+    size = 19,
     ...props
 }: {
     icon: LucideIcon;
     label: string;
+    size?: number;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
     return (
         <button
@@ -27,8 +30,49 @@ export function IconButton({
                 onClick?.(event);
             }}
         >
-            <Icon size={19} strokeWidth={1.7} />
+            <Icon size={size} strokeWidth={1.7} />
         </button>
+    );
+}
+const avatarTones = [
+    '#2d524a',
+    '#1f5aa6',
+    '#8e3b46',
+    '#7a5200',
+    '#0f6b73',
+    '#4f5b6a',
+];
+export function avatarTone(name: string) {
+    let hash = 0;
+    for (let index = 0; index < name.length; index++)
+        hash += name.charCodeAt(index);
+    return avatarTones[hash % avatarTones.length];
+}
+export function Avatar({
+    name,
+    src,
+    size = 32,
+    className = '',
+}: {
+    name: string;
+    src?: string | null;
+    size?: number;
+    className?: string;
+}) {
+    const tone = avatarTone(name);
+    return (
+        <span
+            className={`avatar ${className}`}
+            style={{
+                width: size,
+                height: size,
+                fontSize: Math.round(size * 0.42),
+                background: src ? undefined : tone,
+            }}
+            aria-hidden="true"
+        >
+            {src ? <img src={src} alt="" draggable={false} /> : initials(name)}
+        </span>
     );
 }
 export function Brand() {
@@ -49,10 +93,12 @@ export function Sheet({
     side = 'right',
     branded = false,
     scrim = true,
+    closeLabel,
 }: {
     open: boolean;
     onClose: () => void;
     title: string;
+    closeLabel?: string;
     children: ReactNode;
     side?: 'right' | 'left' | 'bottom' | 'popover' | 'search';
     branded?: boolean;
@@ -115,7 +161,10 @@ export function Sheet({
                             {branded ? <Brand /> : title}
                         </Dialog.Title>
                         <Dialog.Close asChild>
-                            <IconButton icon={X} label={`Close ${title}`} />
+                            <IconButton
+                                icon={X}
+                                label={closeLabel ?? `Close ${title}`}
+                            />
                         </Dialog.Close>
                     </div>
                     {children}
@@ -166,16 +215,19 @@ export function MenuItem({
     children,
     onSelect,
     danger = false,
+    disabled = false,
 }: {
     icon?: LucideIcon;
     children: ReactNode;
     onSelect: () => void;
     danger?: boolean;
+    disabled?: boolean;
 }) {
     return (
         <DropdownMenu.Item
             className={`menu-item ${danger ? 'menu-danger' : ''}`}
             onSelect={onSelect}
+            disabled={disabled}
         >
             {Icon ? <Icon size={18} aria-hidden="true" /> : <span />}
             {children}

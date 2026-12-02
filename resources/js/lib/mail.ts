@@ -40,6 +40,9 @@ export type Draft = {
     status: string;
     updated_at: string;
     attachments: MailAttachment[];
+    kind?: string;
+    send_at?: string | null;
+    schedule_error?: string | null;
 };
 export type MailAttachment = {
     id: string;
@@ -48,6 +51,18 @@ export type MailAttachment = {
     size: number;
     url: string;
 };
+export type MailBackground =
+    | 'none'
+    | 'lake'
+    | 'forest'
+    | 'coast'
+    | 'dunes'
+    | 'leaves'
+    | 'clouds'
+    | 'peaks'
+    | 'meadow'
+    | 'custom';
+export type InboxTab = 'promotions' | 'social' | 'updates' | 'forums';
 export type Preferences = {
     theme: 'light' | 'dark' | 'system';
     palette:
@@ -57,6 +72,10 @@ export type Preferences = {
         | 'terracotta'
         | 'plum'
         | 'graphite';
+    background: MailBackground;
+    text_background: 'light' | 'dark';
+    vignette: number;
+    blur: number;
     density: 'default' | 'comfortable' | 'compact';
     pane: 'none' | 'right' | 'bottom';
     collapsed: boolean;
@@ -71,6 +90,9 @@ export type Preferences = {
     keyboard_shortcuts: boolean;
     unread_badge: boolean;
     auto_advance: 'list' | 'next' | 'previous';
+    undo_send: 0 | 5 | 10 | 20 | 30;
+    desktop_notifications: boolean;
+    inbox_categories: InboxTab[];
 };
 export type MailLabel = { id: number; name: string; color: string };
 export type Contact = { id: number; name: string; email: string };
@@ -102,7 +124,11 @@ export type MailProps = {
     drafts: Draft[];
     identities: string[];
     counts: Record<string, number>;
-    category_counts?: Record<string, { total: number; unread: number }>;
+    vacation?: { subject: string | null; ends_on: string | null } | null;
+    category_counts?: Record<
+        string,
+        { total: number; unread: number; senders?: string[] }
+    >;
     labels: MailLabel[];
     search_error?: string | null;
     filters: {
@@ -122,6 +148,9 @@ export type MailProps = {
     } | null;
     simulation: boolean;
 };
+export const isScheduled = (status: string) =>
+    status === 'scheduled' || status === 'sending_scheduled';
+
 export const initials = (name: string) =>
     name
         .trim()
@@ -184,6 +213,10 @@ export async function api<T>(
 export const defaultPreferences: Preferences = {
     theme: 'light',
     palette: 'default',
+    background: 'none',
+    text_background: 'light',
+    vignette: 0,
+    blur: 0,
     density: 'comfortable',
     pane: 'none',
     collapsed: false,
@@ -198,4 +231,7 @@ export const defaultPreferences: Preferences = {
     keyboard_shortcuts: false,
     unread_badge: false,
     auto_advance: 'list',
+    undo_send: 5,
+    desktop_notifications: false,
+    inbox_categories: ['promotions', 'social', 'updates'],
 };

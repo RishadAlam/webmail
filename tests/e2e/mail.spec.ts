@@ -393,15 +393,46 @@ test('double tap Send creates one simulated intent and locks the editor', async 
         .getByRole('textbox', { name: 'Message body' })
         .fill('This is a fictional acceptance test.');
     await page.getByRole('button', { name: 'Send', exact: true }).dblclick();
+    await expect(page.getByText(/Sending in \d+s/)).toBeVisible();
     await expect(
         page.getByText('Accepted by local simulator · no email sent', {
             exact: true,
         }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     expect(sends).toBe(1);
     await expect(
         page.getByRole('textbox', { name: 'Message body' }),
     ).toHaveAttribute('contenteditable', 'false');
+});
+
+test('Undo during the send delay keeps the draft and sends nothing', async ({
+    page,
+}) => {
+    let sends = 0;
+    await page.route('**/drafts/*/send', async (route) => {
+        sends++;
+        await route.continue();
+    });
+    await page
+        .getByRole('button', { name: 'Compose', exact: true })
+        .first()
+        .click();
+    await page.getByLabel('To', { exact: true }).fill('fiction@example.net');
+    await page.getByLabel('To', { exact: true }).press('Enter');
+    await page.getByLabel('Subject', { exact: true }).fill('Take this back');
+    await page
+        .getByRole('textbox', { name: 'Message body' })
+        .fill('A fictional message that is never sent.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(
+        page.getByText('Sending cancelled · draft kept', { exact: true }),
+    ).toBeVisible();
+    await page.waitForTimeout(6_000);
+    expect(sends).toBe(0);
+    await expect(page.getByLabel('Subject', { exact: true })).toHaveValue(
+        'Take this back',
+    );
 });
 
 test('quota rejection retains the saved draft and never reports Sent', async ({
@@ -424,7 +455,7 @@ test('quota rejection retains the saved draft and never reports Sent', async ({
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(
         page.getByText(/Sending paused: the shared allowance/),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByLabel('Subject', { exact: true })).toHaveValue(
         'Preserve this held draft',
     );

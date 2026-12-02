@@ -164,6 +164,24 @@ class WebmailTest extends TestCase
         $this->assertStringContainsString("default-src 'none'", $response->headers->get('Content-Security-Policy'));
     }
 
+    public function test_html_reader_keeps_mail_formatting_from_the_original_without_any_network_access(): void
+    {
+        [$user, $box] = $this->account();
+        $html = '<table bgcolor="#f4f4f4" style="color:#123456;background:url(https://tracker.example/bg.png)"><tr><td align="center" style="padding:12px"><font color="#0055aa">Fictional sale</font><img src="https://tracker.example/pixel.gif"><a href="javascript:alert(1)">bad</a><a href="https://shop.example">Shop</a></td></tr></table>';
+        $raw = "From: Shop <news@shop.example>\r\nTo: {$user->email}\r\nSubject: Sale\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n".$html;
+        $message = Message::create(['mailbox_id' => $box->id, 'thread_id' => 'styled', 'from_email' => 'news@shop.example', 'to' => [], 'cc' => [], 'body_text' => 'Fictional sale', 'body_html' => '<p>Older stripped copy</p>', 'raw_mime' => $raw]);
+
+        $response = $this->actingAs($user)->get('/messages/'.$message->id.'/html')->assertOk();
+        $response->assertSee('bgcolor="#f4f4f4"', false)->assertSee('padding:12px', false)->assertSee('color="#0055aa"', false)
+            ->assertSee('<meta name="webmail-images" content="hidden">', false)->assertDontSee('pixel.gif', false)
+            ->assertDontSee('javascript:', false)->assertDontSee('Older stripped copy', false)->assertSee('target="_blank"', false);
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("default-src 'none'", $policy);
+        $this->assertStringContainsString('sandbox allow-same-origin', $policy);
+        $this->assertStringNotContainsString('allow-scripts', $policy);
+        $this->assertStringNotContainsString('img-src', $policy);
+    }
+
     public function test_member_cannot_admin_and_suspension_revokes_mail_access(): void
     {
         [$user, $box] = $this->account();

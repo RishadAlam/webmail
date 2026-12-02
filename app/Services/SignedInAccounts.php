@@ -50,17 +50,17 @@ class SignedInAccounts
         return (bool) ($this->raw()[$id]['mfa'] ?? false);
     }
 
-    /** @return list<array{id:int, name:string, email:string}> */
+    /** @return list<array{id:int, name:string, email:string, avatar_url:string|null}> */
     public function list(): array
     {
         $ids = array_keys($this->raw());
         if ($ids === []) {
             return [];
         }
-        $users = User::whereIn('id', $ids)->where('active', true)->get(['id', 'name', 'email'])->keyBy('id');
+        $users = User::whereIn('id', $ids)->where('active', true)->get(['id', 'name', 'email', 'avatar_version'])->keyBy('id');
 
         return array_values(array_filter(array_map(fn ($id) => isset($users[$id])
-            ? ['id' => (int) $id, 'name' => $users[$id]->name, 'email' => $users[$id]->email] : null, $ids)));
+            ? ['id' => (int) $id, 'name' => $users[$id]->name, 'email' => $users[$id]->email, 'avatar_url' => $users[$id]->avatar_url] : null, $ids)));
     }
 
     /** @return array<int, array{mfa:bool, hash:string, version?:int}> */

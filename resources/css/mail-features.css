@@ -2,9 +2,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 22px 22px 8px 28px;
-    font-size: 0.8125rem;
-    font-weight: 600;
+    margin: 16px 8px 4px 26px;
+    font-size: 1rem;
+    font-weight: 500;
 }
 .nav-label-heading a {
     display: flex;
@@ -12,7 +12,7 @@
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: 50%;
 }
 .nav-label-heading a:hover {
     background: var(--hover);
@@ -28,26 +28,51 @@
 }
 .category-tabs {
     display: flex;
-    gap: 4px;
-    padding: 0 20px;
     border-bottom: 1px solid var(--line);
     overflow-x: auto;
+    scrollbar-width: none;
 }
-.category-tabs button {
-    flex: 0 0 auto;
-    padding: 13px 14px;
-    min-height: 48px;
-    font-size: 0.8125rem;
+.category-tab {
+    flex: 0 1 25%;
+    min-width: 170px;
+    max-width: 260px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-height: 56px;
+    padding: 0 16px;
+    text-align: left;
     color: var(--text-muted);
     border-bottom: 3px solid transparent;
 }
-.category-tabs button:hover {
+.category-tab:hover {
     background: var(--hover);
 }
-.category-tabs button.active {
+.category-tab.active {
     color: var(--brand-accent);
     border-bottom-color: var(--brand-accent);
-    font-weight: 600;
+}
+.category-tab-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.category-tab-name {
+    display: flex;
+    align-items: center;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.category-tab.active .category-tab-name {
+    font-weight: 700;
+}
+.category-senders {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .mail-view-note,
 .mail-search-error {
@@ -542,5 +567,26 @@
     }
     .sheet-search .search-select::after {
         bottom: 17px;
+    }
+}
+.nav-subheading {
+    display: block;
+    margin: 12px 0 4px 26px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+.nav-collapsed .mail-sidebar .nav-subheading {
+    display: none;
+}
+@media (max-width: 767px) {
+    .category-tab {
+        min-width: 0;
+        flex: 0 0 auto;
+        gap: 10px;
+        min-height: 48px;
+        padding: 0 12px;
+    }
+    .category-senders {
+        display: none;
     }
 }

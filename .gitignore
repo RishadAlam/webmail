@@ -62,3 +62,5 @@ yarn-error.log
 /storage/e2e.sqlite*
 
 /worker/wrangler.production.jsonc
+/deploy.lock
+/send-due.lock

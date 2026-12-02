@@ -46,7 +46,7 @@ These are **WebMail starting tokens**, not a claim to reproduce Google's exact d
 
 Create semantic dark-theme tokens independently; do not invert incoming email or simply invert the whole page. Test selected, unread, hovered, focused, disabled, and error states in both themes.
 
-Use a well-tuned system font stack or a locally served, openly licensed font. Do not depend on downloading proprietary Google fonts. Main application text is generally 14–16 px; message reading text starts at 16 px; message subjects may use 20–24 px. Mobile editable fields are at least 16 px as a product default. Support text enlargement without breaking controls.
+The interface uses Roboto, self-hosted from the pinned `@fontsource-variable/roboto` package (SIL Open Font License), with a system fallback stack. Do not depend on downloading proprietary Google fonts such as Google Sans, or on any remote font service. Main application text is generally 14–16 px; message reading text starts at 16 px; message subjects may use 20–24 px. Mobile editable fields are at least 16 px as a product default. Support text enlargement without breaking controls.
 
 Use a 4/8 px spacing rhythm. The desktop mail surface can have an approximately 16 px outer radius, pill-shaped active navigation, a rounded search surface, and a softly rounded Compose control. Message rows remain a coherent list, not individually floating cards. Use shadows for floating menus, the compose window, or sheets only when needed.
 
@@ -69,7 +69,7 @@ Do not render Chat, Meet, a Google app switcher, Calendar, AI summaries, or unus
 
 ## 5. Desktop message list and conversation
 
-Use rows with aligned selection control, star, sender, subject/snippet, optional attachment indicator, and timestamp. Comfortable density starts around 44–48 px per row; compact mode may be denser only where pointer and accessibility requirements remain satisfied. Increase target areas for coarse pointers.
+Use rows with aligned selection control, star, sender, subject/snippet, optional attachment indicator, and timestamp. Match Gmail's desktop metrics: Default and Comfortable rows are 40 px, Compact rows are 32 px, sidebar items are 32 px, sender and subject text is 14 px and dates are 12 px. Coarse pointers at tablet width and up keep 48 px rows; phones keep their own two-line rows. The sidebar shows Inbox, Starred, Snoozed, Sent and Drafts, with the remaining folders and Labels & filters behind More. Settings open inside the mail shell, keeping the header and sidebar. Photo themes follow Gmail: bundled, openly licensed backgrounds or one personal photo, with text background, vignette and blur controls, from 768 px up; phones keep the plain background.
 
 Unread rows use stronger sender/subject weight and a distinct surface. Keyboard focus must remain distinct from unread and selected states. Hover actions must also be available through keyboard focus and an explicit action menu; never make hover the only path.
 

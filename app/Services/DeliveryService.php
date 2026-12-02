@@ -32,12 +32,12 @@ class DeliveryService
     }
 
     /**  @return array<array-key, mixed> */
-    public function send(User $user, Draft $draft, int $version): array
+    public function send(User $user, Draft $draft, int $version, bool $scheduledClaim = false): array
     {
         abort_unless($draft->user_id === $user->id, 403);
         Gate::forUser($user)->authorize('send', Mailbox::findOrFail($draft->mailbox_id));
         $snapshot = $this->usage->snapshot();
-        $result = DB::transaction(function () use ($user, $draft, $version, $snapshot) {
+        $result = DB::transaction(function () use ($user, $draft, $version, $snapshot, $scheduledClaim) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $draft = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
@@ -47,6 +47,9 @@ class DeliveryService
             if ($intent) {
                 return $intent;
             }
+            // Only the automatic sender may send a claimed scheduled draft, and nobody may send one still waiting for its time.
+            abort_if($scheduledClaim ? $draft->status !== 'sending_scheduled' : in_array($draft->status, Draft::SCHEDULED, true),
+                409, 'This message is scheduled. Cancel the scheduled send first.');
             abort_unless($draft->version === $version, 409, 'The draft changed. Reload its saved version before sending.');
             abort_unless(Address::where('mailbox_id', $draft->mailbox_id)->where('email', $draft->from_email)->where('active', true)->exists(), 403, 'This sender identity is not authorized.');
             $recipients = [...$draft->to, ...$draft->cc, ...$draft->bcc];
@@ -77,6 +80,9 @@ class DeliveryService
             }
             if ($draft->in_reply_to) {
                 $payload['headers'] = ['In-Reply-To' => $draft->in_reply_to, 'References' => $draft->in_reply_to];
+            }
+            if ($draft->kind === 'vacation') {
+                $payload['headers'] = [...($payload['headers'] ?? []), 'Auto-Submitted' => 'auto-replied', 'X-Auto-Response-Suppress' => 'All'];
             }
             $intent = SendIntent::create(['id' => $intentId, 'draft_id' => $draft->id, 'user_id' => $user->id, 'mailbox_id' => $box->id, 'payload' => $payload, 'recipients' => count($recipients), 'status' => 'queued']);
             DB::table('quota_ledger')->insert(['intent_id' => $intent->id, 'recipients' => count($recipients), 'created_at' => now()]);

@@ -6,6 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import MailLayout from '@/layouts/mail-layout';
+import MailShellLayout from '@/layouts/settings/mail-shell-layout';
 import { PRODUCT_TITLE } from '@/lib/brand';
 
 const appName = PRODUCT_TITLE;
@@ -29,7 +30,7 @@ void createInertiaApp({
             case name.startsWith('auth'):
                 return AuthLayout;
             case name.startsWith('settings/'):
-                return [MailLayout, AppLayout, SettingsLayout];
+                return [MailLayout, MailShellLayout, SettingsLayout];
             default:
                 return AppLayout;
         }

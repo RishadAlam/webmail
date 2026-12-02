@@ -236,4 +236,13 @@ class MailSettingsTest extends TestCase
         $this->assertDatabaseCount('contacts', 0);
         $this->assertDatabaseCount('mail_templates', 0);
     }
+
+    public function test_undo_send_and_desktop_notifications_are_validated_preferences(): void
+    {
+        $this->putJson('/preferences', ['undo_send' => 10, 'desktop_notifications' => true])
+            ->assertOk()->assertJsonPath('undo_send', 10)->assertJsonPath('desktop_notifications', true);
+        $this->putJson('/preferences', ['undo_send' => 7])->assertUnprocessable();
+        $this->putJson('/preferences', ['undo_send' => -5])->assertUnprocessable();
+        $this->putJson('/preferences', ['desktop_notifications' => 'sometimes'])->assertUnprocessable();
+    }
 }

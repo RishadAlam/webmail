@@ -14,11 +14,16 @@ import {
 import {
     ArrowLeft,
     ArrowUpRight,
+    CalendarClock,
     Check,
+    ChevronDown,
     Maximize2,
     Minimize2,
+    Link2,
     Minus,
+    MoreVertical,
     Paperclip,
+    PenLine,
     Send,
     Trash2,
     Type,
@@ -32,7 +37,11 @@ import {
     type WritingTools,
 } from '@/lib/mail';
 import { useMailPreferences } from '@/lib/mail-preferences';
-import { IconButton, Sheet } from './ui';
+import { IconButton, Menu, MenuCheck, MenuItem, Sheet } from './ui';
+import { EmojiMenu, LinkBar, insertSignature } from './compose-tools';
+import { ScheduleSendSheet, formatSendTime } from './schedule-send';
+import { toast } from 'sonner';
+import type { TiptapEditor } from './editor';
 const Editor = lazy(() => import('./editor'));
 type Value = {
     open: (box: number, reply?: number, mode?: string) => Promise<void>;
@@ -127,7 +136,7 @@ function RecipientInput({
     );
 }
 export function ComposeProvider({ children }: { children: ReactNode }) {
-    const { preferences } = useMailPreferences();
+    const { preferences, updatePreferences } = useMailPreferences();
     const page = usePage(),
         props = page.props as unknown as MailProps;
     const userId = (page.props.auth as { user: { id: number } | null })?.user
@@ -142,6 +151,12 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         [minimized, setMinimized] = useState(false),
         [expanded, setExpanded] = useState(false),
         [formatting, setFormatting] = useState(false),
+        [linkOpen, setLinkOpen] = useState(false),
+        [sendCountdown, setSendCountdown] = useState<number | null>(null),
+        [scheduling, setScheduling] = useState(false),
+        [editorInstance, setEditorInstance] = useState<TiptapEditor | null>(
+            null,
+        ),
         [cc, setCc] = useState(false),
         [bcc, setBcc] = useState(false),
         [confirmDiscard, setConfirmDiscard] = useState(false),
@@ -168,6 +183,18 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         returnFocus = useRef<HTMLElement | null>(null);
     const attachmentBusy = useRef(false);
     const fileInput = useRef<HTMLInputElement | null>(null);
+    const sendTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+    const startingSend = useRef(false);
+    const cancelDelayedSend = () => {
+        if (sendTimer.current) clearInterval(sendTimer.current);
+        sendTimer.current = null;
+        setSendCountdown(null);
+    };
+    const cancelSendForSwitch = () => {
+        if (!sendTimer.current) return;
+        cancelDelayedSend();
+        toast('Sending cancelled · draft kept');
+    };
     const listRoute = () => {
         const url = new URL(location.href);
         url.searchParams.delete('compose');
@@ -272,6 +299,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
             return;
         }
+        cancelSendForSwitch();
         returnFocus.current =
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
@@ -319,6 +347,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
             return;
         }
+        cancelSendForSwitch();
         busy.current = true;
         try {
             // List rows are summaries. Load the current version and its files
@@ -351,6 +380,10 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
         }
     };
     const close = async (): Promise<boolean> => {
+        if (sendTimer.current) {
+            cancelDelayedSend();
+            setStatus('Sending cancelled · draft kept');
+        }
         if (sending || attachmentBusy.current || !(await flush())) return false;
         if (!current.current) return true;
         mobileReturn.current = null;
@@ -389,8 +422,9 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
         });
     };
-    const send = async (resumeQueued = false) => {
+    const sendNow = async (resumeQueued = false, expectedId?: string) => {
         if (busy.current || !current.current || attachmentUncertain) return;
+        if (expectedId && current.current.id !== expectedId) return;
         busy.current = true;
         setSending(true);
         setError('');
@@ -434,6 +468,57 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             busy.current = false;
             setSending(false);
         }
+    };
+    const send = async (resumeQueued = false) => {
+        const delay = preferences.undo_send;
+        if (resumeQueued || delay <= 0) return sendNow(resumeQueued);
+        if (
+            sendTimer.current ||
+            startingSend.current ||
+            busy.current ||
+            !current.current ||
+            attachmentUncertain
+        )
+            return;
+        startingSend.current = true;
+        try {
+            if (!(await flush())) return;
+        } finally {
+            startingSend.current = false;
+        }
+        const draftId = current.current?.id;
+        if (!draftId) return;
+        let left = delay;
+        setSendCountdown(left);
+        setStatus('');
+        sendTimer.current = setInterval(() => {
+            left -= 1;
+            if (left > 0) {
+                setSendCountdown(left);
+                return;
+            }
+            cancelDelayedSend();
+            void sendNow(false, draftId);
+        }, 1000);
+    };
+    const scheduleSend = async (when: Date) => {
+        if (!current.current) return;
+        if (!(await flush()))
+            throw new Error('The draft could not be saved. Try again.');
+        const d = current.current;
+        const saved = await api<Draft>(`/drafts/${d.id}/schedule`, 'POST', {
+            version: d.version,
+            send_at: when.toISOString(),
+        });
+        current.current = { ...d, ...saved };
+        setDraft(current.current);
+        setScheduling(false);
+        toast.success(`Send scheduled for ${formatSendTime(when)}`);
+        await close();
+    };
+    const undoSend = () => {
+        cancelDelayedSend();
+        setStatus('Sending cancelled · draft kept');
     };
     const mutateAttachment = async (file?: File, attachmentId?: string) => {
         if (busy.current || !current.current) return;
@@ -792,7 +877,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                     <button
                                         className="compose-mobile icon-button"
                                         onClick={() => void send()}
-                                        disabled={sending || !!locked}
+                                        disabled={
+                                            sending ||
+                                            !!locked ||
+                                            sendCountdown !== null
+                                        }
                                         aria-label="Send message"
                                     >
                                         <Send size={21} />
@@ -816,7 +905,9 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                 ),
                                             )}
                                         </datalist>
-                                        <div className="from-line">
+                                        <div
+                                            className={`from-line ${senderIdentities.some((value) => value !== draft.from_email) ? '' : 'single-identity'}`}
+                                        >
                                             <label htmlFor="from-identity">
                                                 From
                                             </label>
@@ -932,6 +1023,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                             }
                                             disabled={!!locked}
                                             spellcheck={preferences.spellcheck}
+                                            onReady={setEditorInstance}
                                         />
                                     </Suspense>
                                     <div className="composer-tools">
@@ -1070,6 +1162,12 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                             <p role="status">{writingError}</p>
                                         )}
                                     </div>
+                                    {linkOpen && (
+                                        <LinkBar
+                                            editor={editorInstance}
+                                            onClose={() => setLinkOpen(false)}
+                                        />
+                                    )}
                                     <footer className="compose-footer">
                                         {draft.status === 'queued' && (
                                             <button
@@ -1103,14 +1201,52 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                 Edit a new copy
                                             </button>
                                         )}
-                                        <button
-                                            className="primary send-desktop"
-                                            onClick={() => void send()}
-                                            disabled={sending || !!locked}
-                                        >
-                                            <Send size={17} />
-                                            {sending ? 'Sending…' : 'Send'}
-                                        </button>
+                                        {sendCountdown !== null ? (
+                                            <span
+                                                className="send-countdown"
+                                                role="status"
+                                            >
+                                                Sending in {sendCountdown}s
+                                                <button
+                                                    type="button"
+                                                    className="secondary"
+                                                    onClick={undoSend}
+                                                >
+                                                    Undo
+                                                </button>
+                                            </span>
+                                        ) : (
+                                            <span className="send-split">
+                                                <button
+                                                    className="primary send-desktop"
+                                                    onClick={() => void send()}
+                                                    disabled={
+                                                        sending || !!locked
+                                                    }
+                                                >
+                                                    <Send size={17} />
+                                                    {sending
+                                                        ? 'Sending…'
+                                                        : 'Send'}
+                                                </button>
+                                                <Menu
+                                                    icon={ChevronDown}
+                                                    label="More send options"
+                                                    disabled={
+                                                        sending || !!locked
+                                                    }
+                                                >
+                                                    <MenuItem
+                                                        icon={CalendarClock}
+                                                        onSelect={() =>
+                                                            setScheduling(true)
+                                                        }
+                                                    >
+                                                        Schedule send
+                                                    </MenuItem>
+                                                </Menu>
+                                            </span>
+                                        )}
                                         <button
                                             type="button"
                                             className="icon-button"
@@ -1143,6 +1279,91 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                         >
                                             <Type size={19} strokeWidth={1.7} />
                                         </button>
+                                        <span className="compose-extra-tools">
+                                            <button
+                                                type="button"
+                                                className="icon-button"
+                                                aria-label="Insert link"
+                                                title="Insert link"
+                                                aria-expanded={linkOpen}
+                                                disabled={
+                                                    !!locked || !editorInstance
+                                                }
+                                                onClick={() =>
+                                                    setLinkOpen(
+                                                        (value) => !value,
+                                                    )
+                                                }
+                                            >
+                                                <Link2
+                                                    size={19}
+                                                    strokeWidth={1.7}
+                                                />
+                                            </button>
+                                            <EmojiMenu
+                                                editor={editorInstance}
+                                                disabled={!!locked}
+                                            />
+                                            <button
+                                                type="button"
+                                                className="icon-button"
+                                                aria-label="Insert signature"
+                                                title={
+                                                    writing?.signature.body.trim()
+                                                        ? 'Insert signature'
+                                                        : 'Add a signature in Settings → General first'
+                                                }
+                                                disabled={
+                                                    !!locked ||
+                                                    !editorInstance ||
+                                                    !writing?.signature.body.trim()
+                                                }
+                                                onClick={() =>
+                                                    insertSignature(
+                                                        editorInstance,
+                                                        writing?.signature
+                                                            .body ?? '',
+                                                    )
+                                                }
+                                            >
+                                                <PenLine
+                                                    size={19}
+                                                    strokeWidth={1.7}
+                                                />
+                                            </button>
+                                            <Menu
+                                                icon={MoreVertical}
+                                                label="More options"
+                                            >
+                                                {!locked && (
+                                                    <MenuItem
+                                                        icon={CalendarClock}
+                                                        disabled={
+                                                            sending ||
+                                                            sendCountdown !==
+                                                                null
+                                                        }
+                                                        onSelect={() =>
+                                                            setScheduling(true)
+                                                        }
+                                                    >
+                                                        Schedule send
+                                                    </MenuItem>
+                                                )}
+                                                <MenuCheck
+                                                    checked={
+                                                        preferences.spellcheck
+                                                    }
+                                                    onChange={(spellcheck) =>
+                                                        void updatePreferences({
+                                                            spellcheck,
+                                                        })
+                                                    }
+                                                >
+                                                    Check spelling
+                                                </MenuCheck>
+                                            </Menu>
+                                        </span>
                                         <span
                                             className="sr-only"
                                             id="attachment-policy"
@@ -1177,6 +1398,11 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                     </Dialog.Portal>
                 )}
             </Dialog.Root>
+            <ScheduleSendSheet
+                open={scheduling}
+                onClose={() => setScheduling(false)}
+                onSchedule={scheduleSend}
+            />
             <Sheet
                 open={confirmDiscard}
                 onClose={() => setConfirmDiscard(false)}

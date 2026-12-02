@@ -15,6 +15,21 @@ class MailOrganization
 {
     public const CATEGORIES = ['primary', 'promotions', 'social', 'updates', 'forums'];
 
+    public const DEFAULT_TABS = ['promotions', 'social', 'updates'];
+
+    /**
+     * The non-Primary inbox tabs a person has turned on, in Gmail's order.
+     *
+     * @param  array<string, mixed>  $preferences
+     * @return list<string>
+     */
+    public static function enabledCategories(array $preferences): array
+    {
+        $chosen = $preferences['inbox_categories'] ?? self::DEFAULT_TABS;
+
+        return is_array($chosen) ? array_values(array_intersect(['promotions', 'social', 'updates', 'forums'], $chosen)) : self::DEFAULT_TABS;
+    }
+
     /** @return Collection<int, MailboxLabel> */
     public function labels(Mailbox $mailbox): Collection
     {

@@ -10,6 +10,10 @@ import {
 import { toast } from 'sonner';
 import { IconButton, Sheet } from '@/components/webmail/ui';
 import {
+    VacationSettings,
+    type VacationState,
+} from '@/components/webmail/vacation-settings';
+import {
     api,
     type Contact,
     type MailTemplate,
@@ -23,6 +27,7 @@ type MailSettingsProps = WritingTools & {
     writingLimits: { contacts: number; templates: number };
     mailAccounts: { id: number; name: string; email: string }[];
     sendAsIdentities: { mailbox_id: number; email: string }[];
+    vacations: VacationState[];
 };
 type ContactDraft = { id?: number; name: string; email: string };
 type TemplateDraft = {
@@ -130,6 +135,50 @@ function Toggle({
     );
 }
 
+function DesktopNotificationSetting({
+    enabled,
+    onChange,
+}: {
+    enabled: boolean;
+    onChange: (enabled: boolean) => void;
+}) {
+    const supported = typeof Notification !== 'undefined';
+    const [permission, setPermission] = useState(
+        supported ? Notification.permission : 'denied',
+    );
+    const blocked = supported && permission === 'denied';
+    return (
+        <label className="mail-setting-toggle">
+            <input
+                type="checkbox"
+                checked={enabled && permission === 'granted'}
+                disabled={!supported || blocked}
+                onChange={async (event) => {
+                    const checked = event.target.checked;
+                    if (checked && Notification.permission !== 'granted') {
+                        const result = await Notification.requestPermission();
+                        setPermission(result);
+                        if (result !== 'granted') return;
+                    }
+                    onChange(checked);
+                }}
+            />
+            <span>
+                <span className="mail-setting-title">
+                    Desktop notifications
+                </span>
+                <span className="mail-setting-hint">
+                    {!supported
+                        ? 'This browser does not support notifications.'
+                        : blocked
+                          ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
+                          : 'Show a notice when new mail arrives while WebMail is open in the background. It shows only how many messages arrived, never who sent them. Background tabs check every 5 minutes.'}
+                </span>
+            </span>
+        </label>
+    );
+}
+
 function message(error: unknown): string {
     return error instanceof Error
         ? error.message
@@ -143,6 +192,7 @@ export default function MailSettings({
     writingLimits,
     mailAccounts,
     sendAsIdentities,
+    vacations,
 }: MailSettingsProps) {
     const { preferences, updatePreferences } = useMailPreferences();
     const [contacts, setContacts] = useState(initialContacts);
@@ -499,6 +549,35 @@ export default function MailSettings({
                         </select>
                     </SettingField>
                 </div>
+                <div className="mail-setting-grid">
+                    <SettingField
+                        label="Undo send"
+                        description="Wait this long before sending, so you can still take a message back."
+                    >
+                        <select
+                            value={preferences.undo_send}
+                            onChange={(event) =>
+                                void savePreference({
+                                    undo_send: Number(
+                                        event.target.value,
+                                    ) as Preferences['undo_send'],
+                                })
+                            }
+                        >
+                            <option value={0}>Send right away</option>
+                            <option value={5}>5 seconds</option>
+                            <option value={10}>10 seconds</option>
+                            <option value={20}>20 seconds</option>
+                            <option value={30}>30 seconds</option>
+                        </select>
+                    </SettingField>
+                </div>
+                <DesktopNotificationSetting
+                    enabled={preferences.desktop_notifications}
+                    onChange={(desktop_notifications) =>
+                        void savePreference({ desktop_notifications })
+                    }
+                />
                 <Toggle
                     label="Keyboard shortcuts"
                     description="Use mail shortcuts when you are not typing in a field. Press ? in mail to see the keys."
@@ -515,6 +594,7 @@ export default function MailSettings({
                         void savePreference({ unread_badge })
                     }
                 />
+                <VacationSettings vacations={vacations ?? []} />
                 <details className="mail-account-details">
                     <summary>Accounts and sender addresses</summary>
                     {mailAccounts.length ? (
@@ -673,6 +753,50 @@ export default function MailSettings({
                         </select>
                     </SettingField>
                 </div>
+                <fieldset className="mail-setting-checklist">
+                    <legend className="mail-setting-title">
+                        Inbox categories
+                    </legend>
+                    <span className="mail-setting-hint">
+                        Choose which tabs appear in your inbox. Mail from a
+                        category you turn off shows in Primary. Turn them all
+                        off for a single inbox.
+                    </span>
+                    <label>
+                        <input type="checkbox" checked disabled />
+                        Primary
+                    </label>
+                    {(
+                        [
+                            ['social', 'Social'],
+                            ['promotions', 'Promotions'],
+                            ['updates', 'Updates'],
+                            ['forums', 'Forums'],
+                        ] as const
+                    ).map(([key, name]) => (
+                        <label key={key}>
+                            <input
+                                type="checkbox"
+                                checked={preferences.inbox_categories.includes(
+                                    key,
+                                )}
+                                onChange={(event) =>
+                                    void savePreference({
+                                        inbox_categories: event.target.checked
+                                            ? [
+                                                  ...preferences.inbox_categories,
+                                                  key,
+                                              ]
+                                            : preferences.inbox_categories.filter(
+                                                  (item) => item !== key,
+                                              ),
+                                    })
+                                }
+                            />
+                            {name}
+                        </label>
+                    ))}
+                </fieldset>
                 <Toggle
                     label="Message snippets"
                     description="Show a short preview next to the subject in the message list."
