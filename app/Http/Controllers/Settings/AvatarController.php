@@ -22,7 +22,7 @@ class AvatarController extends Controller
 
     public function show(Request $request, User $user, SignedInAccounts $accounts): Response
     {
-        $visible = $request->user()->id === $user->id || in_array($user->id, array_column($accounts->list(), 'id'), true);
+        $visible = $request->user()->id === $user->id || $accounts->usable($user->id) !== null;
         abort_unless($visible, 404);
         $avatar = UserAvatar::find($user->id);
         if ($avatar === null) {

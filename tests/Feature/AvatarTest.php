@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\UserAvatar;
+use App\Services\SignedInAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
@@ -50,6 +51,21 @@ class AvatarTest extends TestCase
         $this->post('/settings/profile/photo', ['photo' => UploadedFile::fake()->create('photo.jpg', 200)], ['Accept' => 'application/json'])->assertUnprocessable();
         $this->assertDatabaseCount('user_avatars', 0);
         $this->assertNull($user->fresh()->avatar_version);
+    }
+
+    public function test_a_signed_in_account_sees_another_avatar_only_while_its_session_entry_is_still_valid(): void
+    {
+        $owner = User::factory()->create(['email' => 'switch-owner@webmail.test']);
+        $viewer = User::factory()->create(['email' => 'switch-viewer@webmail.test']);
+        $this->actingAs($owner)->post('/settings/profile/photo', ['photo' => $this->png(256)], ['Accept' => 'application/json'])->assertOk();
+
+        $entry = fn () => [SignedInAccounts::KEY => [$owner->id => ['mfa' => false, 'hash' => $owner->fresh()->getAuthPassword(), 'version' => (int) $owner->fresh()->auth_version]]];
+        $this->actingAs($viewer)->withSession($entry())->get('/avatars/'.$owner->id)->assertOk();
+
+        $owner->forceFill(['auth_version' => $owner->auth_version + 1])->save();
+        $this->flushSession();
+        $this->actingAs($viewer)->withSession([SignedInAccounts::KEY => [$owner->id => ['mfa' => false, 'hash' => $owner->getAuthPassword(), 'version' => 0]]])
+            ->get('/avatars/'.$owner->id)->assertNotFound();
     }
 
     public function test_avatars_follow_the_account_when_it_is_deleted(): void
