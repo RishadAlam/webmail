@@ -4,6 +4,19 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Gmail layout parity, step 1 — December 2, 2026
+
+Measured against a live Gmail inbox at 1920 px; WebMail evidence uses fictional local mail only.
+
+- **Type:** Roboto (self-hosted, OFL, pinned `@fontsource-variable/roboto` 5.3.0) replaces Arial. Sender and subject text is 14 px, dates 12 px, unread rows bold.
+- **Metrics:** 64 px header, 256 px sidebar, 32 px sidebar items, 40 px rows (Compact 32 px; coarse pointers 48 px), 48 px list toolbar, Gmail-style raised row hover, subject and snippet joined by " - ".
+- **Header:** a gear opens Quick settings; header icons are 24 px in 48 px targets; the divider beside the avatar is gone.
+- **Sidebar:** Inbox, Starred, Snoozed, Sent and Drafts are always shown; Important, Archive, All mail, Spam, Trash and Labels & filters sit behind More/Less (remembered in local storage, opened automatically for an active hidden folder). The phone drawer still lists every folder.
+- **Settings:** every settings page now renders inside the mail shell with the header, search, sidebar, Quick settings and account menu. A back arrow beside "Settings" returns to the remembered mail view. Counts and labels for this shell come from the new `MailShell` service, shared only on `settings/*` requests and limited to the signed-in user's own mailboxes.
+- **Hover actions** follow Gmail's order: Archive, Delete, Mark read/unread.
+- **List toolbar:** the All / Unread chips are gone, as in Gmail. `is:unread` search still filters unread mail, and the `unread=1` URL parameter still works.
+- **Verification:** `tsc` passes; PHPUnit passed 328 and skipped 16 on in-memory SQLite (the configured MySQL test database was not reachable); frontend unit tests passed 10/10; Playwright was not run because the MySQL e2e credentials are not available here. Two e2e specs were updated for the More toggle and the moved back link. Manual browser review covered 1920 px desktop, 390 px and 320 px emulation; emulation is not physical-device evidence.
+
 ## Gmail-style mail screens — November 29, 2026
 
 These are the mail-side fixes from the same critique.

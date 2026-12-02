@@ -8,10 +8,12 @@ export function IconButton({
     icon: Icon,
     label,
     onClick,
+    size = 19,
     ...props
 }: {
     icon: LucideIcon;
     label: string;
+    size?: number;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
     return (
         <button
@@ -27,7 +29,7 @@ export function IconButton({
                 onClick?.(event);
             }}
         >
-            <Icon size={19} strokeWidth={1.7} />
+            <Icon size={size} strokeWidth={1.7} />
         </button>
     );
 }

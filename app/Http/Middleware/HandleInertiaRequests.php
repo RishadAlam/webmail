@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\MailShell;
 use App\Services\SignedInAccounts;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -50,6 +51,7 @@ class HandleInertiaRequests extends Middleware
                 'accounts' => fn () => app(SignedInAccounts::class)->list(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'mail_shell' => $request->is('settings/*') ? fn () => app(MailShell::class)->data($request) : null,
         ];
     }
 }

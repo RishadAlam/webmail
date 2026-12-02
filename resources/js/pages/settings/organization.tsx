@@ -1,6 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { ArrowLeft, Pencil, Plus, ShieldBan, Tag, Trash2 } from 'lucide-react';
+import { Pencil, Plus, ShieldBan, Tag, Trash2 } from 'lucide-react';
 import { api, type Mailbox, type MailLabel } from '@/lib/mail';
 
 type Rule = {
@@ -137,13 +137,6 @@ export default function OrganizationSettings(props: Props) {
                     <h1>Labels & filters</h1>
                     <p>Keep your mailbox organized, your way.</p>
                 </div>
-                <Link
-                    className="text-link"
-                    href={props.mailbox ? `/mail/${props.mailbox.id}` : '/mail'}
-                >
-                    <ArrowLeft size={16} />
-                    Back to mail
-                </Link>
             </div>
             <label className="stacked-label">
                 Mailbox

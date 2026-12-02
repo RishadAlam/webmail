@@ -2,6 +2,8 @@
 
 @import 'tw-animate-css';
 
+@import '@fontsource-variable/roboto/wght.css';
+
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
@@ -9,7 +11,8 @@
 
 @theme {
     --font-sans:
-        Arial, Helvetica, system-ui, sans-serif, 'Apple Color Emoji',
+        'Roboto Variable', Roboto, Arial, Helvetica, system-ui, sans-serif,
+        'Apple Color Emoji',
         'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
     --radius-lg: var(--radius);

@@ -470,6 +470,10 @@ test('workflows: importance and snooze have explicit views, return actions and U
     );
     await page
         .getByRole('navigation', { name: 'Mail folders' })
+        .getByRole('button', { name: 'More', exact: true })
+        .click();
+    await page
+        .getByRole('navigation', { name: 'Mail folders' })
         .getByRole('link', { name: /^Important/ })
         .click();
     await expect(
@@ -1054,7 +1058,7 @@ test('workflows: settings and Appearance share preferences while the same draft 
         page.getByRole('radio', { name: 'Below inbox', exact: true }),
     ).toBeChecked();
     await page
-        .locator('.admin-header')
+        .locator('.settings-title-row')
         .getByRole('link', { name: 'Back to mail', exact: true })
         .click();
     await expect(page).toHaveURL(/\/mail\/\d+/);

@@ -4,6 +4,8 @@ WebMail by Hookstack builds on the [Laravel + React Starter Kit](https://github.
 
 The application uses Laravel, React, Inertia, Tailwind CSS, Radix UI, Lucide, Tiptap and other dependencies. Their versions are recorded in `composer.lock` and `package-lock.json`; each dependency retains its own license and copyright notices. Dependency installation places those notices in the corresponding package directories. Preserve them when redistributing dependencies or compiled assets.
 
+The interface font is Roboto, bundled from `@fontsource-variable/roboto` and licensed under the SIL Open Font License 1.1. Its license text ships in that package; keep it with any redistributed font files.
+
 Reviewed Impeccable design guidance is recorded in [the source register](SOURCES.md) and [the pin manifest](docs/impeccable-pin.json). It is development guidance, not a bundled application service.
 
 WebMail's name and visual branding are its own. References to Gmail describe familiar interaction patterns; this project is not affiliated with or endorsed by Google. Cloudflare, Resend, Render and Neon are separate services with their own terms.

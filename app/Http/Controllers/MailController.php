@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\ImportService;
 use App\Services\MailOrganization;
 use App\Services\MailSearch;
+use App\Services\MailShell;
 use App\Services\SafeMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -22,7 +23,7 @@ use Inertia\Inertia;
 
 class MailController extends Controller
 {
-    public function __construct(private MailOrganization $organization, private MailSearch $search) {}
+    public function __construct(private MailOrganization $organization, private MailSearch $search, private MailShell $shell) {}
 
     public function index(Request $request, ?Mailbox $mailbox = null, ?string $thread = null): mixed
     {
@@ -32,6 +33,7 @@ class MailController extends Controller
             return Inertia::render('mail', ['mailbox' => null, 'mailboxes' => [], 'messages' => [], 'thread' => null, 'drafts' => [], 'identities' => [], 'labels' => [], 'counts' => [], 'filters' => ['label' => null, 'category' => null], 'search_error' => null, 'pagination' => null, 'simulation' => config('webmail.provider') === 'mock']);
         }
         Gate::authorize('view', $mailbox);
+        $this->shell->remember($request, $mailbox);
         $request->validate(['folder' => 'sometimes|in:'.implode(',', MailSearch::FOLDERS), 'q' => 'sometimes|nullable|string|max:200',
             'label' => 'sometimes|nullable|integer|min:1', 'category' => 'sometimes|nullable|in:'.implode(',', MailOrganization::CATEGORIES)]);
         $this->organization->resolveSnoozes($mailbox);
@@ -101,15 +103,8 @@ class MailController extends Controller
                 'messages' => $items->map(fn ($m) => [...$m->toArray(), 'is_read' => true, 'has_html' => (bool) $m->body_html]),
                 'pagination' => ['total' => $threadPage->total(), 'older' => $threadPage->nextPageUrl(), 'newer' => $threadPage->previousPageUrl()]];
         }
-        $counts = Message::where('mailbox_id', $mailbox->id)->selectRaw('folder, count(*) as total')->groupBy('folder')->pluck('total', 'folder');
-        $counts['unread'] = Message::where('mailbox_id', $mailbox->id)->where('folder', 'inbox')->where('is_read', false)->count();
-        foreach (['all', 'starred', 'important', 'snoozed'] as $view) {
-            $countQuery = Message::where('mailbox_id', $mailbox->id);
-            $this->search->folder($countQuery, $view);
-            $counts[$view] = $countQuery->count();
-        }
         $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
-        $counts['drafts'] = $drafts->count();
+        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->count());
 
         return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->body_text ?? '', 0, 240)]), 'thread' => $conversation,
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,

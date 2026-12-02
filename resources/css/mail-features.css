@@ -2,9 +2,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 22px 22px 8px 28px;
-    font-size: 0.8125rem;
-    font-weight: 600;
+    margin: 16px 8px 4px 26px;
+    font-size: 1rem;
+    font-weight: 500;
 }
 .nav-label-heading a {
     display: flex;
@@ -12,7 +12,7 @@
     justify-content: center;
     width: 32px;
     height: 32px;
-    border-radius: 6px;
+    border-radius: 50%;
 }
 .nav-label-heading a:hover {
     background: var(--hover);

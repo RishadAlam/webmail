@@ -12,9 +12,7 @@ import {
     Clock,
     Flag,
     FolderInput,
-    Mails,
     Paperclip,
-    Plus,
     CircleHelp,
     FilePenLine,
     Inbox,
@@ -27,20 +25,17 @@ import {
     Reply,
     ReplyAll,
     Search,
-    Send,
+    Settings,
     Settings2,
-    ShieldCheck,
     SlidersHorizontal,
     Star,
     Tag,
     Trash2,
-    UserPlus,
     TriangleAlert,
     X,
 } from 'lucide-react';
 import {
     api,
-    byteText,
     initials,
     type MailProps,
     type Message,
@@ -62,19 +57,14 @@ import { MessageAttachments } from '@/components/webmail/attachments';
 import { SearchOptions } from '@/components/webmail/search-options';
 import { useMailNavigation } from '@/lib/mail-navigation';
 import { useMailPreferences } from '@/lib/mail-preferences';
-import { mailThemes } from '@/lib/mail-themes';
-const folders = [
-    ['inbox', 'Inbox', Inbox],
-    ['starred', 'Starred', Star],
-    ['important', 'Important', Flag],
-    ['snoozed', 'Snoozed', Clock],
-    ['sent', 'Sent', Send],
-    ['drafts', 'Drafts', FilePenLine],
-    ['archive', 'Archive', Archive],
-    ['all', 'All mail', Mails],
-    ['spam', 'Spam', TriangleAlert],
-    ['trash', 'Trash', Trash2],
-] as const;
+import {
+    AccountSheet,
+    MailSidebar,
+    QuickSettingsSheet,
+    moreFolders,
+    primaryFolders,
+} from '@/components/webmail/mail-shell';
+const folders = [...primaryFolders, ...moreFolders];
 const categories = [
     ['primary', 'Primary'],
     ['promotions', 'Promotions'],
@@ -177,35 +167,6 @@ export default function MailPage(props: MailProps) {
         );
     };
     const back = () => visit(listUrl());
-    const accounts = (
-        (
-            page.props.auth as {
-                accounts?: { id: number; name: string; email: string }[];
-            }
-        ).accounts ?? []
-    ).filter((item) => item.id !== user.id);
-    const leaveAccount = (url: string) => {
-        void compose.close().then((ok) => {
-            if (!ok) return;
-            router.clearHistory();
-            router.post(
-                url,
-                {},
-                {
-                    onSuccess: () => {
-                        new BroadcastChannel('webmail-account').postMessage(
-                            'changed',
-                        );
-                        window.location.assign(
-                            url === '/logout' || url === '/accounts/add'
-                                ? '/login'
-                                : '/mail',
-                        );
-                    },
-                },
-            );
-        });
-    };
     useEffect(() => {
         const channel = new BroadcastChannel('webmail-account');
         channel.onmessage = () =>
@@ -426,138 +387,29 @@ export default function MailPage(props: MailProps) {
         );
     };
     const navigation = (
-        <>
-            <div className="nav-compose">
-                <button
-                    className="compose-button"
-                    aria-label="Compose"
-                    disabled={!mailbox}
-                    onClick={() => mailbox && void compose.open(mailbox.id)}
-                >
-                    <Pencil size={23} />
-                    <span>Compose</span>
-                </button>
-            </div>
-            <nav aria-label="Mail folders">
-                {folders.map(([key, name, Icon]) => (
-                    <Link
-                        key={key}
-                        title={name}
-                        href={`${base}?folder=${key}`}
-                        preserveState
-                        preserveScroll
-                        className={`nav-item ${filters.folder === key && !filters.label ? 'active' : ''}`}
-                        onClick={() => setDrawer(false)}
-                        aria-current={
-                            filters.folder === key && !filters.label
-                                ? 'page'
-                                : undefined
-                        }
-                    >
-                        <Icon
-                            size={19}
-                            strokeWidth={filters.folder === key ? 2 : 1.7}
-                        />
-                        <span>{name}</span>
-                        {(key === 'inbox' ? counts.unread : counts[key]) >
-                            0 && (
-                            <span className="nav-count">
-                                {key === 'inbox' ? counts.unread : counts[key]}
-                            </span>
-                        )}
-                    </Link>
-                ))}
-            </nav>
-            <div className="nav-label-heading">
-                <span>Labels</span>
-                <Link
-                    href={`/settings/organization/${mailbox?.id ?? ''}`}
-                    aria-label="Manage labels and filters"
-                    onClick={rememberMail}
-                >
-                    <Plus size={18} />
-                </Link>
-            </div>
-            <nav aria-label="Labels">
-                {(props.labels ?? []).map((item) => (
-                    <Link
-                        key={item.id}
-                        href={`${base}?folder=all&label=${item.id}`}
-                        preserveState
-                        preserveScroll
-                        onClick={() => setDrawer(false)}
-                        className={`nav-item ${filters.label === item.id ? 'active' : ''}`}
-                        aria-current={
-                            filters.label === item.id ? 'page' : undefined
-                        }
-                        title={item.name}
-                    >
-                        <Tag size={18} style={{ color: item.color }} />
-                        <span className="ellipsis">{item.name}</span>
-                    </Link>
-                ))}
-                <Link
-                    className="nav-item manage-labels"
-                    href={`/settings/organization/${mailbox?.id ?? ''}`}
-                    onClick={rememberMail}
-                >
-                    <SlidersHorizontal size={18} />
-                    <span>Labels & filters</span>
-                </Link>
-            </nav>
-            <div className="nav-separator" />
-            <div className="nav-secondary">
-                {['owner', 'admin'].includes(String(user.role)) && (
-                    <Link
-                        href="/admin"
-                        className="nav-item"
-                        onClick={rememberMail}
-                    >
-                        <ShieldCheck size={19} />
-                        <span>Administration</span>
-                    </Link>
-                )}
-            </div>
-            <div className="sidebar-bottom">
-                {mailbox && (
-                    <>
-                        <div className="storage-line">
-                            <span>Mailbox storage</span>
-                            <span>
-                                {Math.max(
-                                    1,
-                                    Math.round(
-                                        (mailbox.used_bytes /
-                                            mailbox.quota_bytes) *
-                                            100,
-                                    ),
-                                ) === 1 &&
-                                mailbox.used_bytes / mailbox.quota_bytes < 0.01
-                                    ? '<1%'
-                                    : `${Math.round((mailbox.used_bytes / mailbox.quota_bytes) * 100)}%`}
-                            </span>
-                        </div>
-                        <progress
-                            max={mailbox.quota_bytes}
-                            value={mailbox.used_bytes}
-                            aria-label="Mailbox storage"
-                        />
-                        <p>
-                            {byteText(mailbox.used_bytes)} of{' '}
-                            {byteText(mailbox.quota_bytes)}
-                            <br />
-                            Locally measured content
-                        </p>
-                    </>
-                )}
-                <span className="pilot-label">
-                    <ShieldCheck size={13} />
-                    {simulation
-                        ? 'Local pilot · fictional mail'
-                        : 'Strict-free pilot'}
-                </span>
-            </div>
-        </>
+        <MailSidebar
+            mailbox={mailbox}
+            counts={counts}
+            labels={props.labels ?? []}
+            simulation={simulation}
+            activeFolder={filters.folder}
+            activeLabel={filters.label}
+            onNavigate={() => setDrawer(false)}
+            onLeave={rememberMail}
+        />
+    );
+    const drawerNavigation = (
+        <MailSidebar
+            mailbox={mailbox}
+            counts={counts}
+            labels={props.labels ?? []}
+            simulation={simulation}
+            activeFolder={filters.folder}
+            activeLabel={filters.label}
+            showAllFolders
+            onNavigate={() => setDrawer(false)}
+            onLeave={rememberMail}
+        />
     );
     const actions = thread ? thread.messages.map((m) => m.id) : selected;
     const actionMessages = thread
@@ -1068,6 +920,7 @@ export default function MailPage(props: MailProps) {
                     <IconButton
                         icon={Menu}
                         label="Open navigation"
+                        size={24}
                         onClick={() => {
                             if (innerWidth < 1024) setDrawer(true);
                             else
@@ -1151,14 +1004,15 @@ export default function MailPage(props: MailProps) {
                     <IconButton
                         icon={CircleHelp}
                         label="Help and installation"
+                        size={24}
                         onClick={() => setHelp(true)}
                     />
                     <IconButton
-                        icon={Settings2}
+                        icon={Settings}
                         label="Quick settings"
+                        size={24}
                         onClick={() => setSettings(true)}
                     />
-                    <span className="header-rule" />
                     <button
                         className="account-avatar"
                         aria-label={`${initials(user.name)} · Account and mailboxes`}
@@ -1489,32 +1343,12 @@ export default function MailPage(props: MailProps) {
                             </span>
                         </>
                     ) : (
-                        <>
-                            <IconButton
-                                icon={RefreshCw}
-                                label="Refresh mail"
-                                disabled={busy}
-                                onClick={() => void syncMail('manual')}
-                            />
-                            <div className="filter-buttons">
-                                <button
-                                    className={!filters.unread ? 'active' : ''}
-                                    onClick={() =>
-                                        visit(listUrl({ unread: '', page: 1 }))
-                                    }
-                                >
-                                    All
-                                </button>
-                                <button
-                                    className={filters.unread ? 'active' : ''}
-                                    onClick={() =>
-                                        visit(listUrl({ unread: '1', page: 1 }))
-                                    }
-                                >
-                                    Unread
-                                </button>
-                            </div>
-                        </>
+                        <IconButton
+                            icon={RefreshCw}
+                            label="Refresh mail"
+                            disabled={busy}
+                            onClick={() => void syncMail('manual')}
+                        />
                     )}
                     <div className="toolbar-right">
                         {thread && threadIndex >= 0 ? (
@@ -1575,7 +1409,7 @@ export default function MailPage(props: MailProps) {
                         )}
                         <span className="mobile-settings">
                             <IconButton
-                                icon={Settings2}
+                                icon={Settings}
                                 label="Quick settings"
                                 onClick={() => setSettings(true)}
                             />
@@ -1621,7 +1455,7 @@ export default function MailPage(props: MailProps) {
                 side="left"
             >
                 <div className="drawer-navigation">
-                    {navigation}
+                    {drawerNavigation}
                     <button
                         className="nav-item"
                         onClick={() => {
@@ -1639,7 +1473,7 @@ export default function MailPage(props: MailProps) {
                             setSettings(true);
                         }}
                     >
-                        <Settings2 size={19} />
+                        <Settings size={19} />
                         Settings
                     </button>
                     <button
@@ -1654,267 +1488,19 @@ export default function MailPage(props: MailProps) {
                     </button>
                 </div>
             </Sheet>
-            <Sheet
+            <QuickSettingsSheet
                 open={settings}
                 onClose={() => setSettings(false)}
-                title="Quick settings"
-                scrim={false}
-            >
-                <Link
-                    href="/settings/mail"
-                    className="secondary all-settings-link"
-                    onClick={() => {
-                        rememberMail();
-                        setSettings(false);
-                    }}
-                >
-                    See all settings <ArrowRight size={17} />
-                </Link>
-                <fieldset>
-                    <legend>Appearance</legend>
-                    <div className="theme-options">
-                        {(['light', 'dark', 'system'] as const).map((theme) => (
-                            <button
-                                key={theme}
-                                className={`theme-option ${prefs.theme === theme ? 'chosen' : ''}`}
-                                aria-pressed={prefs.theme === theme}
-                                onClick={() => void preference({ theme })}
-                            >
-                                <span
-                                    className={`theme-preview theme-${theme}`}
-                                >
-                                    <i />
-                                    <i />
-                                    <i />
-                                </span>
-                                {theme[0].toUpperCase() + theme.slice(1)}
-                                {prefs.theme === theme && <Check size={14} />}
-                            </button>
-                        ))}
-                    </div>
-                </fieldset>
-                <fieldset>
-                    <legend>Theme</legend>
-                    <div className="palette-swatches">
-                        {mailThemes.map(({ value, name }) => (
-                            <button
-                                key={value}
-                                type="button"
-                                className="palette-swatch"
-                                aria-label={`${name} theme`}
-                                title={name}
-                                aria-pressed={prefs.palette === value}
-                                onClick={() =>
-                                    void preference({ palette: value })
-                                }
-                            >
-                                <span
-                                    className="palette-preview"
-                                    data-palette={value}
-                                    aria-hidden="true"
-                                >
-                                    {prefs.palette === value && (
-                                        <Check size={17} />
-                                    )}
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-                    <Link
-                        href="/settings/themes"
-                        className="theme-gallery-link"
-                        onClick={() => {
-                            rememberMail();
-                            setSettings(false);
-                        }}
-                    >
-                        View all themes <ArrowRight size={16} />
-                    </Link>
-                </fieldset>
-                <fieldset>
-                    <legend>Density</legend>
-                    {(['default', 'comfortable', 'compact'] as const).map(
-                        (density) => (
-                            <label className="radio-row" key={density}>
-                                <input
-                                    type="radio"
-                                    name="density"
-                                    checked={prefs.density === density}
-                                    onChange={() =>
-                                        void preference({ density })
-                                    }
-                                />
-                                <span>
-                                    {density === 'default'
-                                        ? 'Default'
-                                        : density === 'comfortable'
-                                          ? 'Comfortable'
-                                          : 'Compact'}
-                                    <small>
-                                        {density === 'default'
-                                            ? 'Most space between messages'
-                                            : density === 'comfortable'
-                                              ? 'Less space between messages'
-                                              : 'Fits the most messages'}
-                                    </small>
-                                </span>
-                            </label>
-                        ),
-                    )}
-                </fieldset>
-                <fieldset>
-                    <legend>Reading pane</legend>
-                    {(['none', 'right', 'bottom'] as const).map((pane) => (
-                        <label className="radio-row" key={pane}>
-                            <input
-                                type="radio"
-                                name="pane"
-                                checked={prefs.pane === pane}
-                                onChange={() => void preference({ pane })}
-                            />
-                            <span>
-                                {pane === 'none'
-                                    ? 'No split'
-                                    : pane === 'right'
-                                      ? 'Right of inbox'
-                                      : 'Below inbox'}
-                            </span>
-                        </label>
-                    ))}
-                    <p className="field-help">
-                        On smaller screens, conversations always open
-                        full-screen.
-                    </p>
-                </fieldset>
-                <fieldset>
-                    <legend>Inbox order</legend>
-                    <label className="stacked-label">
-                        Show first
-                        <select
-                            value={prefs.inbox_order}
-                            onChange={(event) =>
-                                void preference({
-                                    inbox_order: event.target
-                                        .value as Preferences['inbox_order'],
-                                })
-                            }
-                        >
-                            <option value="newest">Newest messages</option>
-                            <option value="unread">Unread messages</option>
-                            <option value="starred">Starred messages</option>
-                            <option value="important">
-                                Important messages
-                            </option>
-                        </select>
-                    </label>
-                </fieldset>
-                <fieldset>
-                    <legend>Swipe actions</legend>
-                    {(['swipe_left', 'swipe_right'] as const).map(
-                        (direction) => (
-                            <label className="stacked-label" key={direction}>
-                                {direction === 'swipe_left'
-                                    ? 'Swipe left'
-                                    : 'Swipe right'}
-                                <select
-                                    value={prefs[direction]}
-                                    onChange={(e) =>
-                                        void preference({
-                                            [direction]: e.target.value,
-                                        })
-                                    }
-                                >
-                                    <option value="archive">Archive</option>
-                                    <option value="read">
-                                        Mark read / unread
-                                    </option>
-                                    <option value="none">Off</option>
-                                </select>
-                            </label>
-                        ),
-                    )}
-                </fieldset>
-            </Sheet>
-            <Sheet
+                onLeave={rememberMail}
+                onPreference={(patch) => void preference(patch)}
+            />
+            <AccountSheet
                 open={account}
                 onClose={() => setAccount(false)}
-                title="Your account"
-                side="popover"
-            >
-                <div className="account-summary">
-                    <span className="account-avatar">
-                        {initials(user.name)}
-                    </span>
-                    <div>
-                        <strong>{user.name}</strong>
-                        <p>{user.email}</p>
-                    </div>
-                </div>
-                <h3>Mailboxes</h3>
-                {mailboxes.map((box) => (
-                    <Link
-                        className="mailbox-option"
-                        key={box.id}
-                        href={`/mail/${box.id}`}
-                        onClick={() => setAccount(false)}
-                    >
-                        <Mail size={19} />
-                        <span>
-                            {box.name}
-                            <small>{box.email}</small>
-                        </span>
-                        {box.id === mailbox?.id && <Check size={17} />}
-                    </Link>
-                ))}
-                <h3>Accounts</h3>
-                {accounts.map((item) => (
-                    <button
-                        type="button"
-                        className="mailbox-option account-option"
-                        key={item.id}
-                        onClick={() =>
-                            leaveAccount(`/accounts/${item.id}/switch`)
-                        }
-                    >
-                        <span className="account-avatar account-avatar-small">
-                            {initials(item.name)}
-                        </span>
-                        <span>
-                            {item.name}
-                            <small>{item.email}</small>
-                        </span>
-                    </button>
-                ))}
-                <button
-                    type="button"
-                    className="mailbox-option account-option"
-                    onClick={() => leaveAccount('/accounts/add')}
-                >
-                    <UserPlus size={19} />
-                    <span>Add another account</span>
-                </button>
-                <div className="account-links">
-                    <Link href="/settings/mail" onClick={rememberMail}>
-                        Mail settings
-                    </Link>
-                    <Link href="/settings/security" onClick={rememberMail}>
-                        Password & two-factor authentication
-                    </Link>
-                    {['owner', 'admin'].includes(String(user.role)) && (
-                        <Link href="/admin" onClick={rememberMail}>
-                            Administration
-                        </Link>
-                    )}
-                    <button
-                        className="secondary"
-                        onClick={() => leaveAccount('/logout')}
-                    >
-                        {accounts.length
-                            ? 'Sign out of all accounts'
-                            : 'Sign out'}
-                    </button>
-                </div>
-            </Sheet>
+                mailbox={mailbox}
+                mailboxes={mailboxes}
+                onLeave={rememberMail}
+            />
             <Sheet
                 open={searchOptions}
                 onClose={() => {
@@ -2638,7 +2224,7 @@ function MessageRow({
                         </span>
                         {preferences.snippets && (
                             <>
-                                <span className="row-dash"> — </span>
+                                <span className="row-dash"> - </span>
                                 <span className="row-snippet">
                                     {message.body_text
                                         .replace(/\s+/g, ' ')
@@ -2659,6 +2245,11 @@ function MessageRow({
                             onClick={() => onAction('archive')}
                         />
                         <IconButton
+                            icon={Trash2}
+                            label={`Trash ${message.subject || 'message'}`}
+                            onClick={() => onAction('trash')}
+                        />
+                        <IconButton
                             icon={message.is_read ? Mail : MailOpen}
                             label={
                                 message.is_read
@@ -2668,11 +2259,6 @@ function MessageRow({
                             onClick={() =>
                                 onAction(message.is_read ? 'unread' : 'read')
                             }
-                        />
-                        <IconButton
-                            icon={Trash2}
-                            label={`Trash ${message.subject || 'message'}`}
-                            onClick={() => onAction('trash')}
                         />
                     </div>
                 )}

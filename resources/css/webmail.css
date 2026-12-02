@@ -1,4 +1,4 @@
-/* WebMail tokens preserve the supplied design direction; no remote fonts. */
+/* WebMail tokens preserve the supplied design direction; fonts are bundled, never remote. */
 :root {
     --canvas: #f6f8fc;
     --surface: #fff;
@@ -21,7 +21,8 @@
     --z-toast: 60;
     --z-skip: 70;
     --z-privacy: 80;
-    --font-sans: Arial, Helvetica, system-ui, sans-serif;
+    --font-sans:
+        'Roboto Variable', Roboto, Arial, Helvetica, system-ui, sans-serif;
 }
 .dark {
     --canvas: #15191f;
@@ -225,9 +226,9 @@ a {
     height: 100dvh;
     min-height: 400px;
     display: grid;
-    grid-template-columns: 244px minmax(0, 1fr);
-    grid-template-rows: 78px minmax(0, 1fr);
-    padding: 0 20px 20px 0;
+    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-rows: 64px minmax(0, 1fr);
+    padding: 0 16px 16px 0;
     overflow: hidden;
 }
 .app-header {
@@ -240,9 +241,9 @@ a {
 .header-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: 244px;
-    padding-left: 19px;
+    gap: 8px;
+    width: 236px;
+    padding-left: 12px;
     flex-shrink: 0;
 }
 .search-bar {
@@ -278,8 +279,19 @@ a {
 .header-actions {
     margin-left: auto;
     display: flex;
-    gap: 9px;
+    gap: 4px;
     align-items: center;
+    padding-right: 4px;
+}
+.header-actions .icon-button,
+.header-brand .icon-button {
+    width: 48px;
+    height: 48px;
+}
+.header-actions .account-avatar {
+    margin-left: 8px;
+    width: 32px;
+    height: 32px;
 }
 .header-rule {
     height: 24px;
@@ -304,19 +316,26 @@ a {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding-right: 14px;
+    padding-right: 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+}
+.mail-sidebar:hover,
+.mail-sidebar:focus-within {
+    scrollbar-color: var(--line) transparent;
 }
 .nav-compose {
-    padding: 1px 0 22px 20px;
+    padding: 8px 0 16px 8px;
 }
 .compose-button {
     display: inline-flex;
-    gap: 16px;
+    gap: 12px;
     align-items: center;
     background: var(--compose);
-    border-radius: 17px;
+    border-radius: 16px;
     min-height: 56px;
-    padding: 16px 23px;
+    padding: 16px 24px 16px 20px;
     color: #12344c;
     font-weight: 500;
     box-shadow: 0 1px 2px #1e35410b;
@@ -331,13 +350,19 @@ a {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 16px;
-    min-height: 37px;
-    border-radius: 0 22px 22px 0;
-    padding: 8px 20px 8px 28px;
+    gap: 18px;
+    min-height: 32px;
+    border-radius: 0 16px 16px 0;
+    padding: 6px 12px 6px 26px;
     font-size: 0.875rem;
-    color: var(--text-muted);
+    line-height: 20px;
+    color: var(--ink);
     text-align: left;
+    border: 0;
+    background: transparent;
+}
+.nav-item svg {
+    color: var(--text-muted);
 }
 .nav-item:hover {
     background: var(--hover);
@@ -345,7 +370,13 @@ a {
 .nav-item.active {
     background: var(--selected);
     color: var(--ink);
-    font-weight: 600;
+    font-weight: 700;
+}
+.nav-item.active svg {
+    color: var(--ink);
+}
+.nav-item.has-unread {
+    font-weight: 700;
 }
 .nav-item svg {
     flex-shrink: 0;
@@ -426,20 +457,19 @@ progress::-moz-progress-bar {
 }
 .mail-surface {
     background: var(--surface);
-    border-radius: 18px;
+    border-radius: 16px;
     min-width: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 .mail-toolbar {
-    height: 57px;
-    min-height: 57px;
-    padding: 0 20px;
+    height: 48px;
+    min-height: 48px;
+    padding: 0 16px;
     display: flex;
     align-items: center;
-    gap: 6px;
-    border-bottom: 1px solid var(--line);
+    gap: 4px;
 }
 .select-all,
 .row-select {
@@ -456,22 +486,6 @@ progress::-moz-progress-bar {
     height: 15px;
     accent-color: var(--brand-accent);
     cursor: pointer;
-}
-.filter-buttons {
-    display: flex;
-    gap: 5px;
-    margin-left: 15px;
-}
-.filter-buttons button {
-    font-size: 0.75rem;
-    border-radius: 7px;
-    padding: 5px 13px;
-    color: var(--text-muted);
-}
-.filter-buttons button.active {
-    background: var(--surface-subtle);
-    color: var(--brand-accent);
-    font-weight: 600;
 }
 .toolbar-right {
     display: flex;
@@ -543,11 +557,10 @@ progress::-moz-progress-bar {
     position: relative;
     display: flex;
     align-items: center;
-    padding: 0 21px 0 16px;
+    padding: 0 16px 0 12px;
     background: var(--surface-subtle);
-    min-height: 48px;
-    border-bottom: 1px solid var(--line);
-    transition: background 140ms ease-out;
+    min-height: 40px;
+    box-shadow: inset 0 -1px 0 var(--line);
 }
 .message-row.unread .row-inner {
     background: var(--surface);
@@ -558,10 +571,11 @@ progress::-moz-progress-bar {
 .row-inner:hover,
 .row-inner:focus-within {
     box-shadow:
-        inset 0 1px var(--line),
-        inset 0 -1px var(--line);
+        inset 1px 0 0 var(--line),
+        inset -1px 0 0 var(--line),
+        0 1px 2px 0 rgb(60 64 67 / 0.3),
+        0 1px 3px 1px rgb(60 64 67 / 0.15);
     z-index: 1;
-    background: var(--hover);
 }
 .row-star {
     height: 36px;
@@ -571,7 +585,7 @@ progress::-moz-progress-bar {
     justify-content: center;
     color: #697586;
     flex-shrink: 0;
-    margin-right: 9px;
+    margin-right: 8px;
 }
 .starred {
     color: #926f08;
@@ -583,16 +597,16 @@ progress::-moz-progress-bar {
 .row-open {
     flex: 1;
     display: grid;
-    grid-template-columns: 165px minmax(0, 1fr) 64px;
-    gap: 16px;
+    grid-template-columns: 168px minmax(0, 1fr) 56px;
+    column-gap: 32px;
     text-align: left;
     align-items: center;
     min-width: 0;
-    padding: 13px 0;
-    line-height: 1.5;
+    padding: 10px 0;
+    line-height: 20px;
 }
 .row-sender {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -600,20 +614,20 @@ progress::-moz-progress-bar {
 .unread .row-sender,
 .unread .row-subject,
 .unread time {
-    font-weight: 600;
+    font-weight: 700;
 }
 .row-content {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
 }
 .row-snippet,
 .row-dash {
     color: var(--text-muted);
 }
 .row-open time {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     text-align: right;
     color: var(--text-muted);
     white-space: nowrap;
@@ -622,10 +636,14 @@ progress::-moz-progress-bar {
     color: var(--ink);
 }
 .message-label {
+    display: inline-block;
+    vertical-align: top;
+    margin-top: 2px;
+    line-height: 16px;
     font-size: 0.75rem;
-    padding: 3px 6px;
+    padding: 0 6px;
     border-radius: 4px;
-    margin-right: 9px;
+    margin-right: 8px;
     background: #e4e8ee;
     color: #465165;
     font-weight: 400;
@@ -645,8 +663,8 @@ progress::-moz-progress-bar {
 .row-hover-actions {
     display: none;
     position: absolute;
-    right: 13px;
-    background: var(--hover);
+    right: 8px;
+    background: inherit;
     padding-left: 12px;
 }
 .row-inner:hover .row-hover-actions,
@@ -715,10 +733,20 @@ progress::-moz-progress-bar {
     margin-top: 20px;
 }
 .density-compact .row-inner {
-    min-height: 38px;
+    min-height: 32px;
 }
 .density-compact .row-open {
-    padding: 8px 0;
+    padding: 6px 0;
+}
+@media (pointer: coarse) and (min-width: 768px) {
+    .row-inner,
+    .density-compact .row-inner {
+        min-height: 48px;
+    }
+    .row-open,
+    .density-compact .row-open {
+        padding: 14px 0;
+    }
 }
 .conversation {
     flex: 1;
@@ -1824,15 +1852,6 @@ progress::-moz-progress-bar {
     .message-label {
         display: none;
     }
-    .header-brand {
-        width: 224px;
-    }
-    .mail-app {
-        grid-template-columns: 224px minmax(0, 1fr);
-    }
-    .nav-collapsed {
-        grid-template-columns: 82px minmax(0, 1fr);
-    }
     .list-title > span {
         display: none;
     }
@@ -1982,15 +2001,6 @@ progress::-moz-progress-bar {
     }
     .mail-toolbar > .icon-button[aria-label='Refresh mail'] {
         display: none;
-    }
-    .filter-buttons {
-        margin: 0;
-        gap: 2px;
-    }
-    .filter-buttons button {
-        font-size: 0.8125rem;
-        min-height: 44px;
-        padding: 8px 15px;
     }
     .toolbar-right > span {
         font-size: 0.6875rem;
@@ -3438,7 +3448,6 @@ progress::-moz-progress-bar {
     }
 }
 @media (max-width: 767px) {
-    .mail-toolbar .filter-buttons,
     .toolbar-right > span:not(.mobile-settings) {
         display: none;
     }
@@ -3548,4 +3557,41 @@ progress::-moz-progress-bar {
 .settings-tabs a:focus-visible {
     outline: 2px solid var(--brand-accent);
     outline-offset: -2px;
+}
+.nav-more {
+    cursor: pointer;
+}
+.settings-surface {
+    position: relative;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.settings-surface .settings-layout {
+    padding: 8px 24px 40px;
+}
+.settings-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    margin-left: -8px;
+}
+.settings-title-row .settings-title {
+    margin: 0;
+}
+.settings-surface .settings-tabs {
+    margin-left: -24px;
+    margin-right: -24px;
+    padding: 0 16px;
+}
+@media (max-width: 767px) {
+    .settings-surface .settings-layout {
+        padding: 4px 16px calc(32px + env(safe-area-inset-bottom));
+    }
+    .settings-surface .settings-tabs {
+        margin-left: -16px;
+        margin-right: -16px;
+        padding: 0 8px;
+    }
 }

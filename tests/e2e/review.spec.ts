@@ -499,6 +499,10 @@ test('review: Trash deletion requires explicit confirmation and releases only se
     await expect(
         page.getByText('Moved to Trash', { exact: true }),
     ).toBeVisible();
+    await page
+        .getByRole('navigation', { name: 'Mail folders' })
+        .getByRole('button', { name: 'More', exact: true })
+        .click();
     await page.getByRole('link', { name: /^Trash/ }).click();
     await page
         .getByRole('checkbox', { name: `Select ${subject}`, exact: true })
