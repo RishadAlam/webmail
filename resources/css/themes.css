@@ -447,6 +447,7 @@ textarea,
     --theme-vignette: 0;
     --theme-veil: rgb(255 255 255 / 0.4);
     --theme-scrim: rgb(255 255 255 / 0.55);
+    --theme-pane: 67%;
 }
 :root[data-text-background='dark'] {
     --theme-veil: rgb(0 0 0 / 0.3);
@@ -518,8 +519,9 @@ textarea,
     :root:not([data-background='none']) .compose-button {
         box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
     }
-    /* Glass: a tinted, blurred pane over the photo. The blur lives on ::before so the
-       pane never becomes the containing block for fixed menus inside it. */
+    /* Panes are tinted so the photo stays sharp, as in Gmail; only the search bar and
+       popovers blur. The search bar's blur lives on ::before so it never becomes the
+       containing block for the fixed search options inside it. */
     :root:not([data-background='none']) {
         --glass-edge: rgb(255 255 255 / 0.5);
         --glass-shadow:
@@ -531,33 +533,41 @@ textarea,
         --glass-shadow:
             0 1px 2px rgb(0 0 0 / 0.3), 0 14px 40px rgb(0 0 0 / 0.36);
     }
-    :root:not([data-background='none']) :is(.mail-surface, .search-bar) {
+    :root:not([data-background='none']) .mail-surface {
+        background: color-mix(
+            in srgb,
+            var(--surface) var(--theme-pane),
+            transparent
+        );
+        box-shadow:
+            inset 0 0 0 1px var(--glass-edge),
+            var(--glass-shadow);
+    }
+    :root:not([data-background='none']) .reading .mail-surface {
+        background: color-mix(
+            in srgb,
+            var(--surface) max(58%, min(100%, calc(var(--theme-pane) + 18%))),
+            transparent
+        );
+    }
+    :root:not([data-background='none']) .settings-shell .mail-surface {
+        background: color-mix(in srgb, var(--surface) 86%, transparent);
+    }
+    :root:not([data-background='none']) .search-bar {
         position: relative;
         isolation: isolate;
         background: transparent;
     }
-    :root:not([data-background='none']) .mail-surface {
-        box-shadow: var(--glass-shadow);
-    }
-    :root:not([data-background='none'])
-        :is(.mail-surface, .search-bar)::before {
+    :root:not([data-background='none']) .search-bar::before {
         content: '';
         position: absolute;
         inset: 0;
         z-index: -1;
         border-radius: inherit;
-        background: color-mix(in srgb, var(--surface) 66%, transparent);
-        box-shadow: inset 0 0 0 1px var(--glass-edge);
-        pointer-events: none;
-    }
-    :root:not([data-background='none'])
-        :is(.reading, .settings-shell)
-        .mail-surface::before {
-        background: color-mix(in srgb, var(--surface) 84%, transparent);
-    }
-    :root:not([data-background='none']) .search-bar::before {
         background: color-mix(in srgb, var(--surface) 62%, transparent);
+        box-shadow: inset 0 0 0 1px var(--glass-edge);
         backdrop-filter: var(--glass-blur);
+        pointer-events: none;
     }
     :root:not([data-background='none'])[data-text-background='dark']
         .search-bar:not(:focus-within) {

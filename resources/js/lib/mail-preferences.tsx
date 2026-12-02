@@ -66,6 +66,10 @@ export function MailPreferencesProvider({ children }: { children: ReactNode }) {
             '--theme-vignette',
             String(preferences.vignette / 100),
         );
+        root.style.setProperty(
+            '--theme-pane',
+            `${100 - Math.round(preferences.transparency * 0.6)}%`,
+        );
         if (background === 'custom' && backgroundUrl)
             root.style.setProperty(
                 '--theme-image',
@@ -80,6 +84,7 @@ export function MailPreferencesProvider({ children }: { children: ReactNode }) {
         preferences.text_background,
         preferences.blur,
         preferences.vignette,
+        preferences.transparency,
         backgroundUrl,
     ]);
     useEffect(() => {

@@ -200,7 +200,7 @@ function RangeSetting({
     preview,
     onCommit,
 }: {
-    name: 'vignette' | 'blur';
+    name: 'transparency' | 'vignette' | 'blur';
     label: string;
     value: number;
     disabled: boolean;
@@ -263,6 +263,19 @@ export function PhotoAdjustments({
                 ))}
             </fieldset>
             <RangeSetting
+                name="transparency"
+                label="Inbox transparency"
+                value={preferences.transparency}
+                disabled={off}
+                preview={(value) =>
+                    root().setProperty(
+                        '--theme-pane',
+                        `${100 - Math.round(value * 0.6)}%`,
+                    )
+                }
+                onCommit={(transparency) => onPreference({ transparency })}
+            />
+            <RangeSetting
                 name="vignette"
                 label="Vignette"
                 value={preferences.vignette}
@@ -284,8 +297,8 @@ export function PhotoAdjustments({
             />
             {off && (
                 <p className="field-help">
-                    Choose a photo to adjust its text background, vignette and
-                    blur.
+                    Choose a photo to adjust its text background, inbox
+                    transparency, vignette and blur.
                 </p>
             )}
         </div>
