@@ -446,9 +446,11 @@ textarea,
     --theme-blur: 0px;
     --theme-vignette: 0;
     --theme-veil: rgb(255 255 255 / 0.4);
+    --theme-scrim: rgb(255 255 255 / 0.55);
 }
 :root[data-text-background='dark'] {
     --theme-veil: rgb(0 0 0 / 0.3);
+    --theme-scrim: rgb(0 0 0 / 0.45);
 }
 @media (min-width: 768px) {
     :root:not([data-background='none']) .mail-app {
@@ -477,6 +479,12 @@ textarea,
                 transparent 35%,
                 rgb(0 0 0 / calc(var(--theme-vignette) * 0.7)) 100%
             ),
+            linear-gradient(
+                to right,
+                var(--theme-scrim) 0,
+                var(--theme-scrim) 200px,
+                transparent 300px
+            ),
             linear-gradient(var(--theme-veil), var(--theme-veil));
     }
     :root:not([data-background='none'])[data-text-background='dark']
@@ -502,20 +510,6 @@ textarea,
         text-shadow:
             0 0 2px rgb(255 255 255 / 0.9),
             0 0 8px rgb(255 255 255 / 0.7);
-    }
-    :root:not([data-background='none']) .mail-sidebar {
-        border-radius: 0 16px 16px 0;
-        background: rgb(255 255 255 / 0.42);
-        box-shadow: inset -1px 0 0 var(--glass-edge);
-        backdrop-filter: var(--glass-blur);
-    }
-    :root:not([data-background='none'])[data-text-background='dark']
-        .mail-sidebar {
-        background: rgb(0 0 0 / 0.32);
-    }
-    :root:not([data-background='none'])[data-text-background='light']
-        .mail-sidebar {
-        text-shadow: none;
     }
     :root:not([data-background='none']) .compose-button,
     :root:not([data-background='none']) .account-avatar {
@@ -552,18 +546,28 @@ textarea,
         inset: 0;
         z-index: -1;
         border-radius: inherit;
-        background: color-mix(in srgb, var(--surface) 52%, transparent);
+        background: color-mix(in srgb, var(--surface) 66%, transparent);
         box-shadow: inset 0 0 0 1px var(--glass-edge);
-        backdrop-filter: var(--glass-blur);
         pointer-events: none;
     }
     :root:not([data-background='none'])
         :is(.reading, .settings-shell)
         .mail-surface::before {
-        background: color-mix(in srgb, var(--surface) 68%, transparent);
+        background: color-mix(in srgb, var(--surface) 84%, transparent);
     }
     :root:not([data-background='none']) .search-bar::before {
-        background: color-mix(in srgb, var(--surface) 46%, transparent);
+        background: color-mix(in srgb, var(--surface) 62%, transparent);
+        backdrop-filter: var(--glass-blur);
+    }
+    :root:not([data-background='none'])[data-text-background='dark']
+        .search-bar:not(:focus-within) {
+        --ink: #fff;
+        --text-muted: rgb(255 255 255 / 0.86);
+        color: #fff;
+    }
+    :root:not([data-background='none'])[data-text-background='dark']
+        .search-bar:not(:focus-within)::before {
+        background: rgb(0 0 0 / 0.32);
     }
     :root:not([data-background='none']) .search-bar:focus-within::before {
         background: var(--surface);
@@ -590,7 +594,7 @@ textarea,
         background: transparent;
     }
     :root:not([data-background='none']) .message-row.unread .row-inner {
-        background: color-mix(in srgb, var(--surface) 46%, transparent);
+        background: color-mix(in srgb, var(--surface) 72%, transparent);
     }
     :root:not([data-background='none']) .message-row.selected .row-inner {
         background: var(--selected);

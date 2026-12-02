@@ -108,7 +108,7 @@ class MailController extends Controller
         $counts = $this->shell->counts($mailbox, $request->user(), $drafts->whereNotIn('status', Draft::SCHEDULED)->count(), $drafts->whereIn('status', Draft::SCHEDULED)->count());
         $vacation = MailboxVacation::find($mailbox->id);
 
-        return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->body_text ?? '', 0, 240)]), 'thread' => $conversation,
+        return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr(self::snippetText($message), 0, 240)]), 'thread' => $conversation,
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,
             'labels' => $labels->map->only(['id', 'name', 'color'])->values(), 'search_error' => $searchError,
             'filters' => ['folder' => $folder, 'q' => $q, 'unread' => $unread, 'page' => $page->currentPage(), 'label' => $label?->id, 'category' => $category],
@@ -116,6 +116,15 @@ class MailController extends Controller
             'vacation' => $vacation?->activeNow() ? ['subject' => $vacation->subject, 'ends_on' => $vacation->ends_on?->toDateString()] : null,
             'pagination' => ['from' => $page->firstItem(), 'to' => $page->lastItem(), 'total' => $page->total(), 'next' => $page->nextPageUrl(), 'prev' => $page->previousPageUrl()],
             'simulation' => config('webmail.provider') === 'mock']);
+    }
+
+    /** HTML-only mail imported before HtmlText kept raw entities in its stored text. */
+    private static function snippetText(Message $message): string
+    {
+        $text = (string) $message->body_text;
+
+        return $message->body_html && preg_match('/&(#\d+|#x[0-9a-f]+|[a-z]+);/i', $text)
+            ? html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8') : $text;
     }
 
     public function html(Message $message, SafeMail $safe): mixed
