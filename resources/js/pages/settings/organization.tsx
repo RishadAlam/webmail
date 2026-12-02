@@ -142,12 +142,7 @@ export default function OrganizationSettings(props: Props) {
     return (
         <div className="organization-settings">
             <Head title="Labels & filters" />
-            <div className="organization-heading">
-                <div>
-                    <h1>Labels & filters</h1>
-                    <p>Keep your mailbox organized, your way.</p>
-                </div>
-            </div>
+            <h1 className="sr-only">Labels & filters</h1>
             <label className="stacked-label">
                 Mailbox
                 <select

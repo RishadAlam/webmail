@@ -750,7 +750,9 @@ export default function MailPage(props: MailProps) {
                                             <span className="category-tab-name">
                                                 {name}
                                                 {fresh && (
-                                                    <span className="category-new">
+                                                    <span
+                                                        className={`category-new category-new-${key}`}
+                                                    >
                                                         {info?.unread} new
                                                     </span>
                                                 )}
@@ -815,7 +817,9 @@ export default function MailPage(props: MailProps) {
                                             <span className="category-bundle-text">
                                                 <strong>
                                                     {name}
-                                                    <span className="category-new">
+                                                    <span
+                                                        className={`category-new category-new-${key}`}
+                                                    >
                                                         {info?.unread} new
                                                     </span>
                                                 </strong>
@@ -1503,7 +1507,7 @@ export default function MailPage(props: MailProps) {
                         />
                     ) : (
                         <span className="select-control">
-                            <label className="select-all">
+                            <label className="select-all-box">
                                 <input
                                     type="checkbox"
                                     aria-label="Select current page"

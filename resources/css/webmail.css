@@ -498,7 +498,7 @@ progress::-moz-progress-bar {
     align-items: center;
     gap: 4px;
 }
-.select-all,
+.select-all-box,
 .row-select {
     height: 36px;
     width: 30px;
@@ -507,7 +507,7 @@ progress::-moz-progress-bar {
     justify-content: center;
     flex-shrink: 0;
 }
-.select-all input,
+.select-all-box input,
 .row-select input {
     width: 15px;
     height: 15px;
@@ -2040,7 +2040,7 @@ progress::-moz-progress-bar {
     .selection-active > .icon-button[aria-label='Mark unread'] {
         display: none;
     }
-    .mail-toolbar > .select-all {
+    .mail-toolbar > .select-all-box {
         display: none;
     }
     .mail-toolbar > .icon-button[aria-label='Refresh mail'] {
@@ -3472,6 +3472,27 @@ progress::-moz-progress-bar {
 .dark .category-new {
     background: #6dd58c;
     color: #0b2e16;
+}
+.category-new-social {
+    background: #1a73e8;
+}
+.category-new-updates {
+    background: #b06000;
+}
+.category-new-forums {
+    background: #8430ce;
+}
+.dark .category-new-social {
+    background: #8ab4f8;
+    color: #0b1f40;
+}
+.dark .category-new-updates {
+    background: #fcad70;
+    color: #3d1d00;
+}
+.dark .category-new-forums {
+    background: #d7aefb;
+    color: #2d0a4d;
 }
 @media (min-width: 768px) {
     .list-title-inbox {

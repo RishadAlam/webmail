@@ -196,18 +196,13 @@ textarea,
 .themes-page {
     max-width: 58rem;
 }
-.themes-page h1 {
-    font-size: 1.5rem;
-    margin: 0 0 8px;
-}
-.themes-page > header p,
 .palette-choice-description {
     color: var(--text-muted);
 }
 .theme-mode-setting {
-    padding: 28px 0;
-    margin: 24px 0;
-    border-block: 1px solid var(--line);
+    padding: 0 0 28px;
+    margin: 0 0 24px;
+    border-bottom: 1px solid var(--line);
 }
 .theme-mode-setting h2,
 .palette-fieldset legend {
@@ -445,13 +440,11 @@ textarea,
 :root {
     --theme-blur: 0px;
     --theme-vignette: 0;
-    --theme-veil: rgb(255 255 255 / 0.4);
-    --theme-scrim: rgb(255 255 255 / 0.55);
+    --theme-veil: rgb(255 255 255 / 0.5);
     --theme-pane: 67%;
 }
 :root[data-text-background='dark'] {
-    --theme-veil: rgb(0 0 0 / 0.3);
-    --theme-scrim: rgb(0 0 0 / 0.45);
+    --theme-veil: rgb(0 0 0 / 0.38);
 }
 @media (min-width: 768px) {
     :root:not([data-background='none']) .mail-app {
@@ -480,12 +473,6 @@ textarea,
                 transparent 35%,
                 rgb(0 0 0 / calc(var(--theme-vignette) * 0.7)) 100%
             ),
-            linear-gradient(
-                to right,
-                var(--theme-scrim) 0,
-                var(--theme-scrim) 200px,
-                transparent 300px
-            ),
             linear-gradient(var(--theme-veil), var(--theme-veil));
     }
     :root:not([data-background='none'])[data-text-background='dark']
@@ -497,7 +484,6 @@ textarea,
         --line: rgb(255 255 255 / 0.32);
         --brand-accent: #ffffff;
         color: var(--ink);
-        text-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
     }
     :root:not([data-background='none'])[data-text-background='light']
         :is(.header-brand, .header-actions, .mail-sidebar) {
@@ -508,30 +494,22 @@ textarea,
         --line: rgb(31 31 31 / 0.2);
         --brand-accent: #0b57d0;
         color: var(--ink);
-        text-shadow:
-            0 0 2px rgb(255 255 255 / 0.9),
-            0 0 8px rgb(255 255 255 / 0.7);
     }
-    :root:not([data-background='none']) .compose-button,
-    :root:not([data-background='none']) .account-avatar {
-        text-shadow: none;
-    }
+    /* The sidebar overrides --ink for its text, so Compose names its colors outright. */
     :root:not([data-background='none']) .compose-button {
+        background: #ffffff;
+        color: #1f1f1f;
         box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+    }
+    :root.dark:not([data-background='none']) .compose-button {
+        background: #2d323a;
+        color: #e8ecf2;
     }
     /* Panes are tinted so the photo stays sharp, as in Gmail; only the search bar and
        popovers blur. The search bar's blur lives on ::before so it never becomes the
        containing block for the fixed search options inside it. */
     :root:not([data-background='none']) {
-        --glass-edge: rgb(255 255 255 / 0.5);
-        --glass-shadow:
-            0 1px 2px rgb(0 0 0 / 0.06), 0 10px 30px rgb(0 0 0 / 0.12);
         --glass-blur: blur(24px) saturate(160%);
-    }
-    :root.dark:not([data-background='none']) {
-        --glass-edge: rgb(255 255 255 / 0.09);
-        --glass-shadow:
-            0 1px 2px rgb(0 0 0 / 0.3), 0 14px 40px rgb(0 0 0 / 0.36);
     }
     :root:not([data-background='none']) .mail-surface {
         background: color-mix(
@@ -539,9 +517,6 @@ textarea,
             var(--surface) var(--theme-pane),
             transparent
         );
-        box-shadow:
-            inset 0 0 0 1px var(--glass-edge),
-            var(--glass-shadow);
     }
     :root:not([data-background='none']) .reading .mail-surface {
         background: color-mix(
@@ -565,7 +540,6 @@ textarea,
         z-index: -1;
         border-radius: inherit;
         background: color-mix(in srgb, var(--surface) 62%, transparent);
-        box-shadow: inset 0 0 0 1px var(--glass-edge);
         backdrop-filter: var(--glass-blur);
         pointer-events: none;
     }
@@ -585,9 +559,6 @@ textarea,
     :root:not([data-background='none']) :is(.menu-panel, .sheet-popover) {
         background: color-mix(in srgb, var(--surface) 80%, transparent);
         backdrop-filter: var(--glass-blur);
-        box-shadow:
-            inset 0 0 0 1px var(--glass-edge),
-            var(--glass-shadow);
     }
     :root:not([data-background='none']) .sheet-popover .account-card {
         background: color-mix(in srgb, var(--surface) 72%, transparent);
@@ -705,18 +676,18 @@ textarea,
 .photo-adjustments .field-help {
     grid-column: 1 / -1;
 }
-.text-background {
+.photo-text-background {
     border: 0;
     padding: 0;
     margin: 0;
 }
-.text-background legend,
+.photo-text-background legend,
 .theme-range > span {
     font-size: 0.875rem;
     font-weight: 600;
     margin-bottom: 6px;
 }
-.text-background .radio-row {
+.photo-text-background .radio-row {
     min-height: 40px;
 }
 .theme-range {

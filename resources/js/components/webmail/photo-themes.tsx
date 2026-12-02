@@ -246,7 +246,7 @@ export function PhotoAdjustments({
     const root = () => document.documentElement.style;
     return (
         <div className="photo-adjustments" aria-disabled={off}>
-            <fieldset className="text-background" disabled={off}>
+            <fieldset className="photo-text-background" disabled={off}>
                 <legend>Text background</legend>
                 {(['light', 'dark'] as const).map((tone) => (
                     <label className="radio-row" key={tone}>
