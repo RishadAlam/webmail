@@ -25,6 +25,8 @@ class ThemePhotoTest extends TestCase
             ->assertOk()->assertJsonPath('background', 'lake')->assertJsonPath('vignette', 40);
         $this->putJson('/preferences', ['background' => 'beach-house'])->assertUnprocessable();
         $this->putJson('/preferences', ['vignette' => 101])->assertUnprocessable();
+        $this->putJson('/preferences', ['transparency' => 70])->assertOk()->assertJsonPath('transparency', 70);
+        $this->putJson('/preferences', ['transparency' => 101])->assertUnprocessable();
         $this->putJson('/preferences', ['text_background' => 'grey'])->assertUnprocessable();
         $this->putJson('/preferences', ['background' => 'custom'])->assertUnprocessable()->assertJsonValidationErrors('background');
         $this->actingAs($user->fresh())->get('/settings/themes')->assertOk()->assertSee('data-background="lake"', false)->assertSee('data-text-background="dark"', false);

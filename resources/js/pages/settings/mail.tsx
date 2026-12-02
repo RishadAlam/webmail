@@ -440,8 +440,7 @@ export default function MailSettings({
         <div className="mail-settings-page">
             <Head title="Mail settings" />
             <header className="mail-settings-heading">
-                <h1>Mail settings</h1>
-                <p>Make your inbox and writing tools work for you.</p>
+                <h1 className="sr-only">Mail settings</h1>
                 <span
                     className="preference-save-status"
                     role="status"

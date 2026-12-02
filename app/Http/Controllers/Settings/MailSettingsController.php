@@ -45,6 +45,7 @@ class MailSettingsController extends Controller
             'text_background' => 'sometimes|required|in:light,dark',
             'vignette' => 'sometimes|required|integer|min:0|max:100',
             'blur' => 'sometimes|required|integer|min:0|max:100',
+            'transparency' => 'sometimes|required|integer|min:0|max:100',
             'density' => 'sometimes|required|in:default,comfortable,compact',
             'pane' => 'sometimes|required|in:none,right,bottom',
             'collapsed' => 'sometimes|required|boolean',
@@ -69,7 +70,7 @@ class MailSettingsController extends Controller
                 $data[$key] = (bool) $data[$key];
             }
         }
-        foreach (['page_size', 'vignette', 'blur', 'undo_send'] as $key) {
+        foreach (['page_size', 'vignette', 'blur', 'transparency', 'undo_send'] as $key) {
             if (array_key_exists($key, $data)) {
                 $data[$key] = (int) $data[$key];
             }

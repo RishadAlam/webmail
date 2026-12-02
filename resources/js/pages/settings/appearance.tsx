@@ -41,13 +41,7 @@ export default function Appearance() {
         <>
             <Head title="Themes" />
             <div className="themes-page">
-                <header>
-                    <h1>Themes</h1>
-                    <p>
-                        Make your inbox feel like your space. Changes save
-                        automatically.
-                    </p>
-                </header>
+                <h1 className="sr-only">Themes</h1>
                 <section
                     aria-labelledby="display-mode-title"
                     className="theme-mode-setting"

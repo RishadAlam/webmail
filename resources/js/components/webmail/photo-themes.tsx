@@ -200,7 +200,7 @@ function RangeSetting({
     preview,
     onCommit,
 }: {
-    name: 'vignette' | 'blur';
+    name: 'transparency' | 'vignette' | 'blur';
     label: string;
     value: number;
     disabled: boolean;
@@ -246,7 +246,7 @@ export function PhotoAdjustments({
     const root = () => document.documentElement.style;
     return (
         <div className="photo-adjustments" aria-disabled={off}>
-            <fieldset className="text-background" disabled={off}>
+            <fieldset className="photo-text-background" disabled={off}>
                 <legend>Text background</legend>
                 {(['light', 'dark'] as const).map((tone) => (
                     <label className="radio-row" key={tone}>
@@ -262,6 +262,19 @@ export function PhotoAdjustments({
                     </label>
                 ))}
             </fieldset>
+            <RangeSetting
+                name="transparency"
+                label="Inbox transparency"
+                value={preferences.transparency}
+                disabled={off}
+                preview={(value) =>
+                    root().setProperty(
+                        '--theme-pane',
+                        `${100 - Math.round(value * 0.6)}%`,
+                    )
+                }
+                onCommit={(transparency) => onPreference({ transparency })}
+            />
             <RangeSetting
                 name="vignette"
                 label="Vignette"
@@ -284,8 +297,8 @@ export function PhotoAdjustments({
             />
             {off && (
                 <p className="field-help">
-                    Choose a photo to adjust its text background, vignette and
-                    blur.
+                    Choose a photo to adjust its text background, inbox
+                    transparency, vignette and blur.
                 </p>
             )}
         </div>

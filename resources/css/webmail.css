@@ -14,6 +14,7 @@
     --warning: #8a4b00;
     --search: #eaf0f8;
     --hover: #e8edf5;
+    --shadow: #3c4043;
     --z-menu: 20;
     --z-compose: 30;
     --z-overlay: 40;
@@ -25,6 +26,8 @@
         'Roboto Variable', Roboto, Arial, Helvetica, system-ui, sans-serif;
 }
 .dark {
+    color-scheme: dark;
+    --shadow: #000000;
     --canvas: #15191f;
     --surface: #20252d;
     --surface-subtle: #252c36;
@@ -39,6 +42,10 @@
     --warning: #ffd09e;
     --search: #29313d;
     --hover: #333c49;
+}
+* {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ink) 26%, transparent) transparent;
 }
 html,
 body,
@@ -491,7 +498,7 @@ progress::-moz-progress-bar {
     align-items: center;
     gap: 4px;
 }
-.select-all,
+.select-all-box,
 .row-select {
     height: 36px;
     width: 30px;
@@ -500,7 +507,7 @@ progress::-moz-progress-bar {
     justify-content: center;
     flex-shrink: 0;
 }
-.select-all input,
+.select-all-box input,
 .row-select input {
     width: 15px;
     height: 15px;
@@ -867,14 +874,12 @@ progress::-moz-progress-bar {
     width: calc(100% - 52px);
     min-height: 60px;
     border: 0;
-    background: #fff;
+    background: transparent;
+    color-scheme: light;
     margin: 24px 0 28px 52px;
 }
 .dark .safe-email {
-    border-radius: 8px;
-    padding: 12px;
-    box-sizing: content-box;
-    width: calc(100% - 52px - 24px);
+    color-scheme: dark;
 }
 .conversation-message .reader-notice + .safe-email {
     margin-top: 16px;
@@ -1167,6 +1172,10 @@ progress::-moz-progress-bar {
 }
 .mailbox-option > span {
     flex: 1;
+}
+.mailbox-option > .avatar,
+.mailbox-option > .account-add-icon {
+    flex: none;
 }
 .mailbox-option small {
     display: block;
@@ -2031,7 +2040,7 @@ progress::-moz-progress-bar {
     .selection-active > .icon-button[aria-label='Mark unread'] {
         display: none;
     }
-    .mail-toolbar > .select-all {
+    .mail-toolbar > .select-all-box {
         display: none;
     }
     .mail-toolbar > .icon-button[aria-label='Refresh mail'] {
@@ -3372,8 +3381,8 @@ progress::-moz-progress-bar {
     border-radius: 8px;
     background: var(--surface);
     box-shadow:
-        0 2px 6px 2px color-mix(in srgb, var(--ink) 12%, transparent),
-        0 1px 2px color-mix(in srgb, var(--ink) 25%, transparent);
+        0 2px 6px 2px color-mix(in srgb, var(--shadow) 12%, transparent),
+        0 1px 2px color-mix(in srgb, var(--shadow) 25%, transparent);
     transform-origin: var(--radix-dropdown-menu-content-transform-origin);
     animation: menu-in 120ms cubic-bezier(0.2, 0, 0, 1);
 }
@@ -3464,6 +3473,27 @@ progress::-moz-progress-bar {
     background: #6dd58c;
     color: #0b2e16;
 }
+.category-new-social {
+    background: #1a73e8;
+}
+.category-new-updates {
+    background: #b06000;
+}
+.category-new-forums {
+    background: #8430ce;
+}
+.dark .category-new-social {
+    background: #8ab4f8;
+    color: #0b1f40;
+}
+.dark .category-new-updates {
+    background: #fcad70;
+    color: #3d1d00;
+}
+.dark .category-new-forums {
+    background: #d7aefb;
+    color: #2d0a4d;
+}
 @media (min-width: 768px) {
     .list-title-inbox {
         position: absolute;
@@ -3491,11 +3521,11 @@ progress::-moz-progress-bar {
     border-radius: 28px;
     background: var(--surface-subtle);
     box-shadow:
-        0 4px 8px 3px color-mix(in srgb, var(--ink) 15%, transparent),
-        0 1px 3px color-mix(in srgb, var(--ink) 30%, transparent);
+        0 4px 8px 3px color-mix(in srgb, var(--shadow) 15%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow) 30%, transparent);
 }
 .sheet-panel {
-    box-shadow: -1px 0 6px color-mix(in srgb, var(--ink) 14%, transparent);
+    box-shadow: -1px 0 6px color-mix(in srgb, var(--shadow) 14%, transparent);
 }
 @media (max-width: 767px) {
     .sheet-popover {
@@ -3529,8 +3559,8 @@ progress::-moz-progress-bar {
     max-height: calc(100dvh - 76px);
     border-radius: 0 0 12px 12px;
     box-shadow:
-        0 4px 8px 3px color-mix(in srgb, var(--ink) 15%, transparent),
-        0 1px 3px color-mix(in srgb, var(--ink) 30%, transparent);
+        0 4px 8px 3px color-mix(in srgb, var(--shadow) 15%, transparent),
+        0 1px 3px color-mix(in srgb, var(--shadow) 30%, transparent);
 }
 @media (max-width: 767px) {
     .sheet-search {
@@ -4053,7 +4083,8 @@ progress::-moz-progress-bar {
     gap: 8px 20px;
     margin: 0 0 4px;
     padding: 12px 20px;
-    background: color-mix(in srgb, #f9ab00 18%, var(--surface));
+    background: color-mix(in srgb, #f9ab00 16%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, #f9ab00 28%, transparent);
     color: var(--ink);
     font-size: 0.875rem;
 }

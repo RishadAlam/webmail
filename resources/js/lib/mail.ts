@@ -76,6 +76,7 @@ export type Preferences = {
     text_background: 'light' | 'dark';
     vignette: number;
     blur: number;
+    transparency: number;
     density: 'default' | 'comfortable' | 'compact';
     pane: 'none' | 'right' | 'bottom';
     collapsed: boolean;
@@ -217,6 +218,7 @@ export const defaultPreferences: Preferences = {
     text_background: 'light',
     vignette: 0,
     blur: 0,
+    transparency: 55,
     density: 'comfortable',
     pane: 'none',
     collapsed: false,
