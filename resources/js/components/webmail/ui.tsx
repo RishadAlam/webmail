@@ -1,7 +1,12 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, X, type LucideIcon } from 'lucide-react';
-import { useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import {
+    useRef,
+    useState,
+    type ReactNode,
+    type ButtonHTMLAttributes,
+} from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { PRODUCT_NAME, PRODUCT_BYLINE, PRODUCT_TITLE } from '@/lib/brand';
 import { initials } from '@/lib/mail';
@@ -266,4 +271,22 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 }
 export function MenuSeparator() {
     return <DropdownMenu.Separator className="menu-separator" />;
+}
+
+/** The sender's verified logo or Gravatar, laid over the initials once it has loaded. */
+export function SenderPhoto({ messageId }: { messageId: number }) {
+    const [state, setState] = useState<'loading' | 'shown' | 'none'>('loading');
+    if (state === 'none') return null;
+    return (
+        <img
+            className={`sender-photo ${state === 'shown' ? 'shown' : ''}`}
+            src={`/messages/${messageId}/sender-photo`}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={() => setState('shown')}
+            onError={() => setState('none')}
+        />
+    );
 }

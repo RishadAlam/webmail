@@ -60,6 +60,7 @@ import {
     MenuItem,
     MenuLabel,
     MenuSeparator,
+    SenderPhoto,
     Sheet,
 } from '@/components/webmail/ui';
 import { useCompose } from '@/components/webmail/compose';
@@ -1056,6 +1057,12 @@ export default function MailPage(props: MailProps) {
                     <header className="sender-header">
                         <span className="sender-avatar">
                             {initials(message.from_name || message.from_email)}
+                            {message.folder !== 'sent' && (
+                                <SenderPhoto
+                                    key={message.id}
+                                    messageId={message.id}
+                                />
+                            )}
                         </span>
                         <div className="sender-identity">
                             <strong>
@@ -2677,7 +2684,15 @@ function MessageRow({
                         {selected ? (
                             <Check size={19} />
                         ) : (
-                            avatarName.trim().charAt(0).toUpperCase()
+                            <>
+                                {initials(avatarName).charAt(0)}
+                                {message.folder !== 'sent' && (
+                                    <SenderPhoto
+                                        key={message.id}
+                                        messageId={message.id}
+                                    />
+                                )}
+                            </>
                         )}
                     </span>
                 </label>
