@@ -105,7 +105,7 @@ class MailController extends Controller
                 'pagination' => ['total' => $threadPage->total(), 'older' => $threadPage->nextPageUrl(), 'newer' => $threadPage->previousPageUrl()]];
         }
         $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
-        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->where('status', '!=', 'scheduled')->count(), $drafts->where('status', 'scheduled')->count());
+        $counts = $this->shell->counts($mailbox, $request->user(), $drafts->whereNotIn('status', Draft::SCHEDULED)->count(), $drafts->whereIn('status', Draft::SCHEDULED)->count());
         $vacation = MailboxVacation::find($mailbox->id);
 
         return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->body_text ?? '', 0, 240)]), 'thread' => $conversation,
@@ -289,7 +289,7 @@ class MailController extends Controller
 
             return response()->json(['message' => 'New mail could not be checked. Try again in a few minutes.'], 503);
         } finally {
-            app(AutoSender::class)->runQuietly();
+            app(AutoSender::class)->runAfterResponse();
         }
 
         return response()->json([...$result, 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);

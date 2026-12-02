@@ -104,7 +104,7 @@ class DraftController extends Controller
         $saved = DB::transaction(function () use ($draft, $data) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
-            abort_if($current->status === 'scheduled', 409, 'This message is scheduled. Cancel the scheduled send to edit it.');
+            abort_if(in_array($current->status, Draft::SCHEDULED, true), 409, 'This message is scheduled. Cancel the scheduled send to edit it.');
             abort_unless(in_array($current->status, ['draft', 'held']), 409, 'A send intent already exists. This draft is retained for reference and cannot be resent.');
             abort_unless($current->version === $data['version'], 409, 'Another tab saved this draft. Your unsaved changes are still open; copy them before reloading.');
             $attachmentBytes = (int) DraftAttachment::where('draft_id', $current->id)->sum('logical_bytes');
@@ -142,7 +142,7 @@ class DraftController extends Controller
     {
         $this->authorizeDraft($request, $draft);
         $data = $request->validate(['version' => 'required|integer|min:1']);
-        abort_if($draft->status === 'scheduled', 409, 'This message is scheduled. Cancel the scheduled send first.');
+        abort_if(in_array($draft->status, Draft::SCHEDULED, true), 409, 'This message is scheduled. Cancel the scheduled send first.');
         $result = $delivery->send($request->user(), $draft, $data['version']);
 
         return response()->json($result, $result['status'] === 'held' ? 422 : 200);

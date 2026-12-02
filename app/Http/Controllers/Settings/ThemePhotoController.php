@@ -43,6 +43,7 @@ class ThemePhotoController extends Controller
             'Choose a photo at least 320 pixels on each side.');
         $user = $request->user();
         DB::transaction(function () use ($user, $bytes, $mime) {
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             UserBackground::updateOrCreate(['user_id' => $user->id], ['mime' => $mime, 'data' => base64_encode($bytes)]);
             $preferences = $user->preferences ?? [];
             $user->forceFill([
@@ -59,6 +60,7 @@ class ThemePhotoController extends Controller
     {
         $user = $request->user();
         DB::transaction(function () use ($user) {
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             UserBackground::whereKey($user->id)->delete();
             $preferences = $user->preferences ?? [];
             if (($preferences['background'] ?? null) === MailBackground::Custom->value) {

@@ -77,11 +77,11 @@ class MailSettingsController extends Controller
         if (array_key_exists('inbox_categories', $data)) {
             $data['inbox_categories'] = array_values(array_intersect(['promotions', 'social', 'updates', 'forums'], $data['inbox_categories']));
         }
-        if (($data['background'] ?? null) === MailBackground::Custom->value && ! $request->user()->background_version) {
-            throw ValidationException::withMessages(['background' => 'Upload a photo before choosing it as your theme.']);
-        }
         $preferences = DB::transaction(function () use ($request, $data) {
             $user = User::whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if (($data['background'] ?? null) === MailBackground::Custom->value && ! $user->background_version) {
+                throw ValidationException::withMessages(['background' => 'Upload a photo before choosing it as your theme.']);
+            }
             $revision = (int) ($user->preferences['_revision'] ?? 0) + 1;
             $user->forceFill(['preferences' => [...($user->preferences ?? []), ...$data, '_revision' => $revision]])->save();
 

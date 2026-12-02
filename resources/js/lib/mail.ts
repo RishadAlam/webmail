@@ -148,6 +148,9 @@ export type MailProps = {
     } | null;
     simulation: boolean;
 };
+export const isScheduled = (status: string) =>
+    status === 'scheduled' || status === 'sending_scheduled';
+
 export const initials = (name: string) =>
     name
         .trim()

@@ -20,6 +20,9 @@ class Draft extends Model
 
     protected $guarded = [];
 
+    /** Statuses shown under Scheduled; neither can be edited or sent by hand. */
+    public const SCHEDULED = ['scheduled', 'sending_scheduled'];
+
     protected $attributes = ['status' => 'draft', 'version' => 1, 'logical_bytes' => 0, 'kind' => 'message'];
 
     protected function casts(): array

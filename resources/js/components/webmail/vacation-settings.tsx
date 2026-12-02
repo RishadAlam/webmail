@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '@/lib/mail';
 
 export type VacationState = {
@@ -29,7 +29,8 @@ const statusText: Record<string, string> = {
     pending: 'Waiting to send',
     processing: 'Sending',
     sent: 'Sent',
-    held: 'Paused by the sending limit',
+    queued: 'Waiting for the sending allowance',
+    held: 'Paused: sending limit or storage full',
     failed: 'Not sent',
     skipped: 'Not sent: responder off',
     uncertain: 'Delivery uncertain',
@@ -45,6 +46,7 @@ export function VacationSettings({
     const current = saved.find((item) => item.mailbox_id === mailboxId);
     const [form, setForm] = useState(() => toForm(current));
     const [busy, setBusy] = useState(false);
+    const selected = useRef(mailboxId);
     const [message, setMessage] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     if (!current)
@@ -58,6 +60,7 @@ export function VacationSettings({
             </section>
         );
     const pick = (id: number) => {
+        selected.current = id;
         setMailboxId(id);
         setForm(toForm(saved.find((item) => item.mailbox_id === id)));
         setErrors({});
@@ -77,11 +80,12 @@ export function VacationSettings({
                     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 },
             );
-            setSaved(
-                saved.map((item) =>
+            setSaved((list) =>
+                list.map((item) =>
                     item.mailbox_id === result.mailbox_id ? result : item,
                 ),
             );
+            if (selected.current !== result.mailbox_id) return;
             setForm(toForm(result));
             setMessage(
                 result.active
@@ -117,6 +121,7 @@ export function VacationSettings({
                     Mailbox
                     <select
                         value={mailboxId}
+                        disabled={busy}
                         onChange={(event) => pick(Number(event.target.value))}
                     >
                         {saved.map((item) => (
@@ -137,6 +142,7 @@ export function VacationSettings({
                         type="radio"
                         name="vacation-enabled"
                         checked={!form.enabled}
+                        disabled={busy}
                         onChange={() => set({ enabled: false })}
                     />
                     Vacation responder off
@@ -146,6 +152,7 @@ export function VacationSettings({
                         type="radio"
                         name="vacation-enabled"
                         checked={form.enabled}
+                        disabled={busy}
                         onChange={() =>
                             set({
                                 enabled: true,
@@ -156,14 +163,17 @@ export function VacationSettings({
                     Vacation responder on
                 </label>
             </fieldset>
-            <div className="vacation-fields" aria-disabled={!form.enabled}>
+            <div
+                className="vacation-fields"
+                aria-disabled={busy || !form.enabled}
+            >
                 <div className="vacation-dates">
                     <label className="stacked-label">
                         First day
                         <input
                             type="date"
                             value={form.starts_on}
-                            disabled={!form.enabled}
+                            disabled={busy || !form.enabled}
                             onChange={(event) =>
                                 set({ starts_on: event.target.value })
                             }
@@ -173,7 +183,7 @@ export function VacationSettings({
                         <input
                             type="checkbox"
                             checked={form.has_end}
-                            disabled={!form.enabled}
+                            disabled={busy || !form.enabled}
                             onChange={(event) =>
                                 set({ has_end: event.target.checked })
                             }
@@ -186,7 +196,7 @@ export function VacationSettings({
                             type="date"
                             value={form.ends_on}
                             min={form.starts_on || undefined}
-                            disabled={!form.enabled || !form.has_end}
+                            disabled={busy || !form.enabled || !form.has_end}
                             onChange={(event) =>
                                 set({ ends_on: event.target.value })
                             }
@@ -198,7 +208,7 @@ export function VacationSettings({
                     <input
                         value={form.subject}
                         maxLength={200}
-                        disabled={!form.enabled}
+                        disabled={busy || !form.enabled}
                         placeholder="Leave empty to reply with “Re: ” and their subject"
                         onChange={(event) =>
                             set({ subject: event.target.value })
@@ -211,7 +221,7 @@ export function VacationSettings({
                         value={form.body}
                         maxLength={4000}
                         rows={6}
-                        disabled={!form.enabled}
+                        disabled={busy || !form.enabled}
                         onChange={(event) => set({ body: event.target.value })}
                     />
                 </label>
@@ -219,7 +229,7 @@ export function VacationSettings({
                     <input
                         type="checkbox"
                         checked={form.contacts_only}
-                        disabled={!form.enabled}
+                        disabled={busy || !form.enabled}
                         onChange={(event) =>
                             set({ contacts_only: event.target.checked })
                         }

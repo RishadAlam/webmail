@@ -44,6 +44,7 @@ import {
 import {
     api,
     initials,
+    isScheduled,
     type MailProps,
     type Message,
     type Preferences,
@@ -449,8 +450,8 @@ export default function MailPage(props: MailProps) {
             ? 'me'
             : message.from_name || message.from_email;
     };
-    const scheduledDrafts = drafts.filter((d) => d.status === 'scheduled');
-    const editableDrafts = drafts.filter((d) => d.status !== 'scheduled');
+    const scheduledDrafts = drafts.filter((d) => isScheduled(d.status));
+    const editableDrafts = drafts.filter((d) => !isScheduled(d.status));
     const cancelSchedule = async (draft: (typeof drafts)[number]) => {
         try {
             await api(`/drafts/${draft.id}/schedule`, 'DELETE');

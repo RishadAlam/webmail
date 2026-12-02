@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { Sheet } from './ui';
 
@@ -48,12 +48,15 @@ export function ScheduleSendSheet({
     const now = useMemo(() => new Date(), [open]);
     const [custom, setCustom] = useState('');
     const [busy, setBusy] = useState(false);
+    const working = useRef(false);
     const [error, setError] = useState('');
     const choose = async (when: Date) => {
         if (when.getTime() < Date.now() + 2 * 60_000) {
             setError('Choose a time at least two minutes from now.');
             return;
         }
+        if (working.current) return;
+        working.current = true;
         setBusy(true);
         setError('');
         try {
@@ -62,6 +65,7 @@ export function ScheduleSendSheet({
         } catch (cause) {
             setError((cause as Error).message);
         } finally {
+            working.current = false;
             setBusy(false);
         }
     };
@@ -69,7 +73,9 @@ export function ScheduleSendSheet({
     return (
         <Sheet
             open={open}
-            onClose={onClose}
+            onClose={() => {
+                if (!busy) onClose();
+            }}
             title="Schedule send"
             side="bottom"
         >
@@ -119,6 +125,7 @@ export function ScheduleSendSheet({
                     <button
                         type="button"
                         className="secondary"
+                        disabled={busy}
                         onClick={onClose}
                     >
                         Cancel

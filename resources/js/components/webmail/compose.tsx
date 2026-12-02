@@ -184,10 +184,16 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     const attachmentBusy = useRef(false);
     const fileInput = useRef<HTMLInputElement | null>(null);
     const sendTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+    const startingSend = useRef(false);
     const cancelDelayedSend = () => {
         if (sendTimer.current) clearInterval(sendTimer.current);
         sendTimer.current = null;
         setSendCountdown(null);
+    };
+    const cancelSendForSwitch = () => {
+        if (!sendTimer.current) return;
+        cancelDelayedSend();
+        toast('Sending cancelled · draft kept');
     };
     const listRoute = () => {
         const url = new URL(location.href);
@@ -293,6 +299,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
             return;
         }
+        cancelSendForSwitch();
         returnFocus.current =
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
@@ -340,6 +347,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
             return;
         }
+        cancelSendForSwitch();
         busy.current = true;
         try {
             // List rows are summaries. Load the current version and its files
@@ -414,8 +422,9 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
             );
         });
     };
-    const sendNow = async (resumeQueued = false) => {
+    const sendNow = async (resumeQueued = false, expectedId?: string) => {
         if (busy.current || !current.current || attachmentUncertain) return;
+        if (expectedId && current.current.id !== expectedId) return;
         busy.current = true;
         setSending(true);
         setError('');
@@ -463,8 +472,22 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     const send = async (resumeQueued = false) => {
         const delay = preferences.undo_send;
         if (resumeQueued || delay <= 0) return sendNow(resumeQueued);
-        if (sendTimer.current || busy.current || !current.current) return;
-        if (attachmentUncertain || !(await flush())) return;
+        if (
+            sendTimer.current ||
+            startingSend.current ||
+            busy.current ||
+            !current.current ||
+            attachmentUncertain
+        )
+            return;
+        startingSend.current = true;
+        try {
+            if (!(await flush())) return;
+        } finally {
+            startingSend.current = false;
+        }
+        const draftId = current.current?.id;
+        if (!draftId) return;
         let left = delay;
         setSendCountdown(left);
         setStatus('');
@@ -475,7 +498,7 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                 return;
             }
             cancelDelayedSend();
-            void sendNow();
+            void sendNow(false, draftId);
         }, 1000);
     };
     const scheduleSend = async (when: Date) => {
@@ -1312,6 +1335,21 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
                                                 icon={MoreVertical}
                                                 label="More options"
                                             >
+                                                {!locked && (
+                                                    <MenuItem
+                                                        icon={CalendarClock}
+                                                        disabled={
+                                                            sending ||
+                                                            sendCountdown !==
+                                                                null
+                                                        }
+                                                        onSelect={() =>
+                                                            setScheduling(true)
+                                                        }
+                                                    >
+                                                        Schedule send
+                                                    </MenuItem>
+                                                )}
                                                 <MenuCheck
                                                     checked={
                                                         preferences.spellcheck

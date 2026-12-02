@@ -28,8 +28,8 @@ class MailShell
             $counts[$view] = $query->count();
         }
         $drafts = Draft::where('user_id', $user->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message');
-        $counts['drafts'] = $draftCount ?? (clone $drafts)->whereNotIn('status', ['accepted', 'delivered', 'scheduled'])->count();
-        $counts['scheduled'] = $scheduledCount ?? (clone $drafts)->where('status', 'scheduled')->count();
+        $counts['drafts'] = $draftCount ?? (clone $drafts)->whereNotIn('status', ['accepted', 'delivered', ...Draft::SCHEDULED])->count();
+        $counts['scheduled'] = $scheduledCount ?? (clone $drafts)->whereIn('status', Draft::SCHEDULED)->count();
 
         return $counts;
     }

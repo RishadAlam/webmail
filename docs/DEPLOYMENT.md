@@ -70,7 +70,7 @@ Set `WEBMAIL_DATABASE_STOP_BYTES` below the disk space that the cPanel plan leav
 PHP=/opt/cpanel/ea-php84/root/usr/bin/php bash /home/<user>/webmail/deploy/cpanel-deploy.sh >> /home/<user>/webmail/deploy.log 2>&1
 ```
 
-The job does nothing until the first release uploads `deploy/cpanel-deploy.sh`. Between deploys, the same job runs `php artisan webmail:send-due` once a minute. It sends scheduled messages that are due and pending vacation replies, and makes no provider call when nothing is due. It is skipped while a deploy runs, after a failed deploy and in maintenance mode, and a lock file (`send-due.lock`) stops two runs from overlapping. Add no `queue:work` or `schedule:run` job, and no keep-alive. Due mail also goes out whenever someone's open WebMail tab checks for new mail.
+The job does nothing until the first release uploads `deploy/cpanel-deploy.sh`. Between deploys, the same job runs `php artisan webmail:send-due` once a minute. It sends scheduled messages that are due and pending vacation replies, and makes no provider call when nothing is due. It is skipped while a deploy runs, after a failed deploy and in maintenance mode, and a lock file (`send-due.lock`) stops two runs from overlapping. A deploy waits up to 110 seconds for a running send pass before it replaces files. Add no `queue:work` or `schedule:run` job, and no keep-alive. Due mail also goes out whenever someone's open WebMail tab checks for new mail.
 
 ### B. GitHub
 

@@ -163,6 +163,43 @@ class AutoSendTest extends TestCase
         $this->assertDatabaseCount('vacation_replies', 1);
     }
 
+    public function test_a_claimed_scheduled_draft_cannot_be_sent_or_edited_by_hand_and_recovers_when_interrupted(): void
+    {
+        $draft = $this->draft(['status' => 'sending_scheduled', 'send_at' => now()->subMinute()]);
+        $this->postJson('/drafts/'.$draft->id.'/send', ['version' => 1])->assertConflict();
+        $this->putJson('/drafts/'.$draft->id, ['version' => 1, 'from_email' => 'studio@example.test', 'to' => ['friend@example.net'], 'cc' => [], 'bcc' => [], 'subject' => 'Changed', 'body' => ''])
+            ->assertConflict();
+        $this->get('/mail/'.$this->box->id)->assertInertia(fn (Assert $page) => $page->where('counts.scheduled', 1)->where('counts.drafts', 0));
+
+        $this->assertSame(0, app(AutoSender::class)->sendDueScheduled());
+        $this->assertSame('sending_scheduled', $draft->fresh()->status);
+
+        $this->travel(11)->minutes();
+        $this->assertSame(0, app(AutoSender::class)->sendDueScheduled());
+        $this->assertSame('draft', $draft->fresh()->status);
+        $this->assertDatabaseCount('send_intents', 0);
+    }
+
+    public function test_a_vacation_reply_is_charged_to_the_mailbox_and_held_when_storage_is_full(): void
+    {
+        $this->vacation();
+        $this->receive('first', "From: Sam <sam@example.net>\r\nTo: studio@example.test\r\nSubject: Lunch?");
+        $before = $this->box->fresh()->used_bytes;
+        $this->box->update(['quota_bytes' => $before]);
+
+        $this->assertSame(0, app(AutoSender::class)->sendPendingVacationReplies());
+        $this->assertSame('held', VacationReply::firstOrFail()->status);
+        $this->assertSame($before, $this->box->fresh()->used_bytes);
+        $this->assertDatabaseCount('drafts', 0);
+
+        $this->box->update(['quota_bytes' => $before + 1048576]);
+        $this->receive('second', "From: Lee <lee@example.net>\r\nTo: studio@example.test\r\nSubject: Hi");
+        $this->assertSame(1, app(AutoSender::class)->sendPendingVacationReplies());
+        $draft = Draft::where('kind', 'vacation')->firstOrFail();
+        $this->assertGreaterThan(0, $draft->logical_bytes);
+        $this->assertGreaterThan($before + $draft->logical_bytes, $this->box->fresh()->used_bytes);
+    }
+
     public function test_vacation_settings_are_validated_and_limited_to_senders_of_the_mailbox(): void
     {
         $url = '/mail/'.$this->box->id.'/vacation';
