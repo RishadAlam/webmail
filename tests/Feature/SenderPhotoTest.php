@@ -6,6 +6,7 @@ use App\Models\Mailbox;
 use App\Models\Message;
 use App\Models\User;
 use App\Services\DnsLookup;
+use App\Services\SenderPhotos;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -85,6 +86,12 @@ class SenderPhotoTest extends TestCase
         Http::fake(['logos.lantern.example/*' => Http::response(self::LOGO, 200, ['Content-Type' => 'image/svg+xml'])]);
         $message = $this->message('news@lantern.example', $this->passed('lantern.example'));
 
+        // Opening mail only reads the cache, so the sender cannot learn when it was read.
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        Http::assertNothingSent();
+
+        $this->assertSame(1, app(SenderPhotos::class)->prefetch());
+        $this->assertSame(0, app(SenderPhotos::class)->prefetch());
         $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()
             ->assertHeader('Content-Type', 'image/svg+xml')
             ->assertHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
@@ -97,6 +104,7 @@ class SenderPhotoTest extends TestCase
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/eL9GtQAAAABJRU5ErkJggg==', true);
         Http::fake(['gravatar.com/*' => Http::response($png, 200, ['Content-Type' => 'image/png'])]);
         $message = $this->message('noor@people.example', $this->passed('people.example'));
+        app(SenderPhotos::class)->prefetch();
 
         $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()->assertHeader('Content-Type', 'image/png');
         Http::assertSent(fn ($request) => str_starts_with($request->url(), 'https://gravatar.com/avatar/'.hash('sha256', 'noor@people.example')));
@@ -113,8 +121,11 @@ class SenderPhotoTest extends TestCase
         $otherServer = $this->message('alerts@bank.example', str_replace('mx.cloudflare.net', 'mx.attacker.example', $this->passed('bank.example')));
         $otherDomain = $this->message('alerts@bank.example', $this->passed('attacker.example'));
         $failed = $this->message('alerts@bank.example', str_replace('dmarc=pass', 'dmarc=fail', $this->passed('bank.example')));
+        $relayFirst = $this->message('alerts@bank.example', "Received: from a by relay.attacker.example with SMTP\r\n".$this->passed('bank.example'));
+        $secondBy = $this->message('alerts@bank.example', $this->passed('bank.example')."Received: from a by relay.attacker.example id x by mx.cloudflare.net\r\n");
+        app(SenderPhotos::class)->prefetch();
 
-        foreach ([$plain, $injected, $otherServer, $otherDomain, $failed] as $message) {
+        foreach ([$plain, $injected, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
             $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
         }
         Http::assertNothingSent();
@@ -131,8 +142,12 @@ class SenderPhotoTest extends TestCase
             'gravatar.com/*' => Http::response('', 404),
         ]);
 
-        $this->get('/messages/'.$this->message('a@inside.example', $this->passed('inside.example'))->id.'/sender-photo')->assertNotFound();
-        $this->get('/messages/'.$this->message('a@script.example', $this->passed('script.example'))->id.'/sender-photo')->assertNotFound();
+        $inside = $this->message('a@inside.example', $this->passed('inside.example'));
+        $script = $this->message('a@script.example', $this->passed('script.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$inside->id.'/sender-photo')->assertNotFound();
+        $this->get('/messages/'.$script->id.'/sender-photo')->assertNotFound();
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'logos.inside.example'));
     }
 

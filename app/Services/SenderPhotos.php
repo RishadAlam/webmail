@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Http;
 /**
  * Sender pictures for authenticated mail, like Gmail's: a BIMI brand logo, else a Gravatar.
  * Only mail whose DMARC result from the receiving server passed for the From domain gets one,
- * so a spoofed sender never borrows a brand's logo. Lookups run on the server and are cached.
+ * so a spoofed sender never borrows a brand's logo. Lookups run from the cron after delivery,
+ * never when mail is opened, so a sender's DNS or logo host cannot learn when it was read.
  */
 class SenderPhotos
 {
@@ -25,26 +26,73 @@ class SenderPhotos
 
     public function __construct(private DnsLookup $dns) {}
 
-    /** @return array{mime: string, data: string}|null */
+    /** This row's data holds the id of the last message prefetch checked. */
+    public const CURSOR_KEY = '#cursor';
+
+    /**
+     * Reads the cache only: opening mail never triggers a lookup.
+     *
+     * @return array{mime: string, data: string}|null
+     */
     public function forMessage(Message $message): ?array
     {
+        $keys = $this->keys($message);
+        if ($keys === null) {
+            return null;
+        }
+        foreach ($keys as $key) {
+            $data = DB::table('sender_photos')->where('key', $key)->whereNotNull('mime')->first(['mime', 'data']);
+            if ($data) {
+                return ['mime' => (string) $data->mime, 'data' => (string) base64_decode((string) $data->data, true)];
+            }
+        }
+
+        return null;
+    }
+
+    /** Looks up senders of newly delivered mail, oldest first, within a time budget. Returns how many messages it checked. */
+    public function prefetch(int $limit = 25, float $budgetSeconds = 20): int
+    {
         if (! config('webmail.sender_photos')) {
+            return 0;
+        }
+        $deadline = microtime(true) + $budgetSeconds;
+        $cursor = DB::table('sender_photos')->where('key', self::CURSOR_KEY)->value('data');
+        // The first run starts at recent mail instead of looking up every sender in the archive.
+        $after = $cursor !== null ? (int) $cursor : max(0, (int) Message::max('id') - $limit);
+        $checked = 0;
+        foreach (Message::where('id', '>', $after)->where('folder', '!=', 'sent')->orderBy('id')->limit($limit)->get() as $message) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+            [$bimi, $gravatar] = $this->keys($message) ?? [null, null];
+            if ($bimi && $gravatar && ! $this->cached($bimi, fn () => $this->bimi(substr($bimi, 2)))) {
+                $this->cached($gravatar, fn () => $this->gravatar(substr($gravatar, 2)));
+            }
+            $after = $message->id;
+            $checked++;
+        }
+        DB::table('sender_photos')->upsert([['key' => self::CURSOR_KEY, 'mime' => null, 'data' => (string) $after, 'checked_at' => now()]], ['key'], ['data', 'checked_at']);
+
+        return $checked;
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private function keys(Message $message): ?array
+    {
+        if (! config('webmail.sender_photos') || $message->folder === 'sent') {
             return null;
         }
         $email = strtolower(trim((string) $message->from_email));
         $domain = $this->authenticatedDomain((string) $message->raw_mime, $email);
-        if ($domain === null) {
-            return null;
-        }
 
-        return $this->cached('b:'.$domain, fn () => $this->bimi($domain))
-            ?? $this->cached('g:'.hash('sha256', $email), fn () => $this->gravatar(hash('sha256', $email)));
+        return $domain === null ? null : ['b:'.$domain, 'g:'.hash('sha256', $email)];
     }
 
     /**
      * The From domain when the receiving server's own result says DMARC passed for it.
-     * Receivers prepend their headers, so only results above the topmost Received line
-     * from a trusted receiver are theirs; anything lower could have been written by the sender.
+     * Receivers prepend their headers, so the first Received line must be the trusted
+     * receiver's, and only results above it are its own; anything lower may be the sender's.
      */
     public function authenticatedDomain(string $raw, string $fromEmail): ?string
     {
@@ -57,7 +105,10 @@ class SenderPhotos
         $trusted = array_values(array_map('strtolower', (array) config('webmail.trusted_authserv_ids', ['mx.cloudflare.net'])));
         $results = [];
         foreach ($lines as $line) {
-            if (preg_match('/^received:\s.*\bby\s+([a-z0-9.-]+)/i', $line, $by) && in_array(strtolower($by[1]), $trusted, true)) {
+            if (preg_match('/^received:/i', $line)) {
+                if (! preg_match('/^received:.*?\sby\s+([a-z0-9.-]+)/i', $line, $by) || ! in_array(strtolower($by[1]), $trusted, true)) {
+                    return null;
+                }
                 foreach ($results as $result) {
                     if ($this->dmarcPassFor($result, $trusted, $domain)) {
                         return $domain;
