@@ -4,6 +4,13 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Gmail layout parity, step 2: profile picture and account menu — December 2, 2026
+
+- **Profile picture:** people can add, change or remove their own picture from the account menu (camera badge) or Settings → Account. The browser crops it (drag, arrow keys, zoom, rotate) to a 256 × 256 JPEG, which also drops EXIF and location data. The server accepts only a 256 × 256 JPEG, PNG or WebP up to 64 KB, re-encodes it when PHP GD is present, and stores it in the database (`user_avatars`, base64), never on the release filesystem. `users.avatar_version` versions the URL.
+- **Who can see it:** `/avatars/{user}` serves a picture only to that user or to an account signed in on the same browser session; anyone else gets 404. Responses carry `nosniff`, a `sandbox` CSP and `no-store`.
+- **Account menu:** follows Gmail's card: email at the top, large picture with a camera badge, "Hi, name!", **Manage your account**, then a white card with other signed-in accounts (with their pictures), Add another account and Sign out. Mailboxes appear only when a person has more than one. Coloured initials are used when there is no picture.
+- **Verification:** `tsc` and PHPStan pass; PHPUnit passed 333 and skipped 16 on in-memory SQLite, including 3 new avatar tests; frontend unit tests passed 10/10. A generated fictional image was uploaded, cropped and shown in the header and menu in Chrome at 1920 px and 390 px emulation. Playwright not run (MySQL e2e credentials unavailable). Production hosts without GD keep the browser-encoded image as uploaded.
+
 ## Gmail layout parity, step 1 — December 2, 2026
 
 Measured against a live Gmail inbox at 1920 px; WebMail evidence uses fictional local mail only.

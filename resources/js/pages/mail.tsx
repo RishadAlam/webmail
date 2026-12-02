@@ -43,6 +43,7 @@ import {
     type MailLabel,
 } from '@/lib/mail';
 import {
+    Avatar,
     Brand,
     IconButton,
     Menu as ActionMenu,
@@ -997,7 +998,11 @@ export default function MailPage(props: MailProps) {
                         aria-label={`${initials(user.name)} · Account and mailboxes`}
                         onClick={() => setAccount(true)}
                     >
-                        {initials(user.name)}
+                        <Avatar
+                            name={user.name}
+                            src={user.avatar_url as string | null | undefined}
+                            size={32}
+                        />
                     </button>
                 </form>
                 <div className="header-actions">
@@ -1018,7 +1023,11 @@ export default function MailPage(props: MailProps) {
                         aria-label={`${initials(user.name)} · Account and mailboxes`}
                         onClick={() => setAccount(true)}
                     >
-                        {initials(user.name)}
+                        <Avatar
+                            name={user.name}
+                            src={user.avatar_url as string | null | undefined}
+                            size={32}
+                        />
                     </button>
                 </div>
             </header>

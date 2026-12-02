@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
     Archive,
     ArrowRight,
+    Camera,
     Check,
     ChevronDown,
     ChevronUp,
@@ -10,6 +11,7 @@ import {
     FilePenLine,
     Flag,
     Inbox,
+    LogOut,
     Mail,
     Mails,
     Pencil,
@@ -25,10 +27,10 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { useCompose } from '@/components/webmail/compose';
-import { Sheet } from '@/components/webmail/ui';
+import { ProfilePhotoDialog } from '@/components/webmail/profile-photo';
+import { Avatar, Sheet } from '@/components/webmail/ui';
 import {
     byteText,
-    initials,
     type MailLabel,
     type Mailbox,
     type Preferences,
@@ -271,7 +273,12 @@ export function AccountSheet({
     const accounts = (
         (
             page.props.auth as {
-                accounts?: { id: number; name: string; email: string }[];
+                accounts?: {
+                    id: number;
+                    name: string;
+                    email: string;
+                    avatar_url: string | null;
+                }[];
             }
         ).accounts ?? []
     ).filter((item) => item.id !== user.id);
@@ -297,76 +304,130 @@ export function AccountSheet({
             );
         });
     };
+    const [photo, setPhoto] = useState(false);
+    const firstName = user.name.trim().split(/\s+/)[0] || user.name;
+    const avatarUrl = user.avatar_url as string | null | undefined;
     return (
-        <Sheet open={open} onClose={onClose} title="Your account" side="popover">
-            <div className="account-summary">
-                <span className="account-avatar">{initials(user.name)}</span>
-                <div>
-                    <strong>{user.name}</strong>
-                    <p>{user.email}</p>
-                </div>
-            </div>
-            <h3>Mailboxes</h3>
-            {mailboxes.map((box) => (
-                <Link
-                    className="mailbox-option"
-                    key={box.id}
-                    href={`/mail/${box.id}`}
-                    onClick={onClose}
-                >
-                    <Mail size={19} />
-                    <span>
-                        {box.name}
-                        <small>{box.email}</small>
-                    </span>
-                    {box.id === mailbox?.id && <Check size={17} />}
-                </Link>
-            ))}
-            <h3>Accounts</h3>
-            {accounts.map((item) => (
-                <button
-                    type="button"
-                    className="mailbox-option account-option"
-                    key={item.id}
-                    onClick={() => leaveAccount(`/accounts/${item.id}/switch`)}
-                >
-                    <span className="account-avatar account-avatar-small">
-                        {initials(item.name)}
-                    </span>
-                    <span>
-                        {item.name}
-                        <small>{item.email}</small>
-                    </span>
-                </button>
-            ))}
-            <button
-                type="button"
-                className="mailbox-option account-option"
-                onClick={() => leaveAccount('/accounts/add')}
+        <>
+            <Sheet
+                open={open}
+                onClose={onClose}
+                title={user.email}
+                closeLabel="Close account menu"
+                side="popover"
             >
-                <UserPlus size={19} />
-                <span>Add another account</span>
-            </button>
-            <div className="account-links">
-                <Link href="/settings/mail" onClick={onLeave}>
-                    Mail settings
-                </Link>
-                <Link href="/settings/security" onClick={onLeave}>
-                    Password & two-factor authentication
-                </Link>
-                {['owner', 'admin'].includes(String(user.role)) && (
-                    <Link href="/admin" onClick={onLeave}>
-                        Administration
+                <div className="account-hero">
+                    <button
+                        type="button"
+                        className="account-photo-button"
+                        aria-label={
+                            avatarUrl
+                                ? 'Change profile picture'
+                                : 'Add profile picture'
+                        }
+                        onClick={() => {
+                            onClose();
+                            setPhoto(true);
+                        }}
+                    >
+                        <Avatar name={user.name} src={avatarUrl} size={80} />
+                        <span className="camera-badge" aria-hidden="true">
+                            <Camera size={14} />
+                        </span>
+                    </button>
+                    <p className="account-greeting">Hi, {firstName}!</p>
+                    <Link
+                        href="/settings/profile"
+                        className="secondary account-manage"
+                        onClick={onLeave}
+                    >
+                        Manage your account
                     </Link>
-                )}
-                <button
-                    className="secondary"
-                    onClick={() => leaveAccount('/logout')}
-                >
-                    {accounts.length ? 'Sign out of all accounts' : 'Sign out'}
-                </button>
-            </div>
-        </Sheet>
+                </div>
+                <div className="account-card">
+                    {mailboxes.length > 1 && (
+                        <>
+                            <h3>Mailboxes</h3>
+                            {mailboxes.map((box) => (
+                                <Link
+                                    className="mailbox-option"
+                                    key={box.id}
+                                    href={`/mail/${box.id}`}
+                                    onClick={onClose}
+                                >
+                                    <Mail size={19} />
+                                    <span>
+                                        {box.name}
+                                        <small>{box.email}</small>
+                                    </span>
+                                    {box.id === mailbox?.id && (
+                                        <Check size={17} />
+                                    )}
+                                </Link>
+                            ))}
+                        </>
+                    )}
+                    {accounts.map((item) => (
+                        <button
+                            type="button"
+                            className="mailbox-option account-option"
+                            key={item.id}
+                            onClick={() =>
+                                leaveAccount(`/accounts/${item.id}/switch`)
+                            }
+                        >
+                            <Avatar
+                                name={item.name}
+                                src={item.avatar_url}
+                                size={32}
+                            />
+                            <span>
+                                {item.name}
+                                <small>{item.email}</small>
+                            </span>
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        className="mailbox-option account-option"
+                        onClick={() => leaveAccount('/accounts/add')}
+                    >
+                        <span className="account-add-icon">
+                            <UserPlus size={18} />
+                        </span>
+                        <span>Add another account</span>
+                    </button>
+                    <button
+                        type="button"
+                        className="mailbox-option account-option"
+                        onClick={() => leaveAccount('/logout')}
+                    >
+                        <span className="account-add-icon">
+                            <LogOut size={18} />
+                        </span>
+                        <span>
+                            {accounts.length
+                                ? 'Sign out of all accounts'
+                                : 'Sign out'}
+                        </span>
+                    </button>
+                </div>
+                <div className="account-links">
+                    <Link href="/settings/mail" onClick={onLeave}>
+                        Mail settings
+                    </Link>
+                    <Link href="/settings/security" onClick={onLeave}>
+                        Password & two-factor authentication
+                    </Link>
+                    {['owner', 'admin'].includes(String(user.role)) && (
+                        <Link href="/admin" onClick={onLeave}>
+                            Administration
+                        </Link>
+                    )}
+                </div>
+            </Sheet>
+            <ProfilePhotoDialog open={photo} onClose={() => setPhoto(false)} />
+        </>
     );
 }
 

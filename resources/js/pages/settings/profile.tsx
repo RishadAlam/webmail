@@ -1,4 +1,6 @@
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import { Camera } from 'lucide-react';
 
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/heading';
@@ -6,6 +8,8 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ProfilePhotoDialog } from '@/components/webmail/profile-photo';
+import { Avatar } from '@/components/webmail/ui';
 import { edit } from '@/routes/profile';
 import type { Auth } from '@/types';
 
@@ -15,12 +19,40 @@ type PageProps = {
 
 export default function Profile() {
     const { auth } = usePage<PageProps>().props;
+    const [photo, setPhoto] = useState(false);
+    const avatarUrl = auth.user.avatar_url ?? null;
 
     return (
         <>
             <Head title="Profile settings" />
 
             <h1 className="sr-only">Profile settings</h1>
+
+            <section className="profile-photo-setting">
+                <div>
+                    <h2>Profile picture</h2>
+                    <p>
+                        Shown in your account menu and when you switch
+                        accounts on this browser.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    className="account-photo-button"
+                    aria-label={
+                        avatarUrl
+                            ? 'Change profile picture'
+                            : 'Add profile picture'
+                    }
+                    onClick={() => setPhoto(true)}
+                >
+                    <Avatar name={auth.user.name} src={avatarUrl} size={72} />
+                    <span className="camera-badge" aria-hidden="true">
+                        <Camera size={14} />
+                    </span>
+                </button>
+            </section>
+            <ProfilePhotoDialog open={photo} onClose={() => setPhoto(false)} />
 
             <div className="space-y-6">
                 <Heading

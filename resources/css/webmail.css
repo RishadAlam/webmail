@@ -289,9 +289,9 @@ a {
     height: 48px;
 }
 .header-actions .account-avatar {
-    margin-left: 8px;
-    width: 32px;
-    height: 32px;
+    margin-left: 4px;
+    width: 48px;
+    height: 48px;
 }
 .header-rule {
     height: 24px;
@@ -300,17 +300,37 @@ a {
     margin: 0 7px;
 }
 .account-avatar {
-    height: 36px;
-    width: 36px;
+    height: 40px;
+    width: 40px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
-    background: #2d524a;
-    color: #fff;
+    background: transparent;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-weight: 500;
-    font-size: 0.8125rem;
     flex-shrink: 0;
+}
+.account-avatar:hover .avatar {
+    box-shadow: 0 0 0 4px var(--hover);
+}
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    color: #fff;
+    font-weight: 500;
+    line-height: 1;
+    user-select: none;
+    transition: box-shadow 160ms ease-out;
+}
+.avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 .mail-sidebar {
     display: flex;
@@ -1964,9 +1984,9 @@ progress::-moz-progress-bar {
         height: 48px;
     }
     .account-avatar.mobile-avatar {
-        height: 36px;
-        width: 36px;
-        margin: 0 5px;
+        height: 48px;
+        width: 48px;
+        margin: 0 1px;
     }
     .mail-surface {
         border-radius: 0;
@@ -3593,5 +3613,203 @@ progress::-moz-progress-bar {
         margin-left: -16px;
         margin-right: -16px;
         padding: 0 8px;
+    }
+}
+.sheet-popover .sheet-heading {
+    justify-content: center;
+    position: relative;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    background: var(--surface-subtle);
+}
+.sheet-popover .sheet-heading::before {
+    background: var(--surface-subtle);
+}
+.sheet-popover .sheet-heading h2 {
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
+    padding: 0 40px;
+}
+.sheet-popover .sheet-heading .icon-button {
+    position: absolute;
+    right: -8px;
+}
+.account-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0 20px;
+}
+.account-photo-button {
+    position: relative;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    flex-shrink: 0;
+}
+.account-photo-button:active {
+    transform: scale(0.97);
+}
+.account-photo-button {
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.camera-badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(60 64 67 / 0.3);
+}
+.account-greeting {
+    font-size: 1.375rem;
+    color: var(--ink) !important;
+    margin: 0;
+}
+.account-manage {
+    min-height: 40px;
+    border-color: var(--text-muted);
+    color: var(--brand-accent);
+    padding: 8px 24px;
+}
+.account-card {
+    background: var(--surface);
+    border-radius: 24px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.account-card h3 {
+    margin: 12px 16px 4px;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+.account-card .mailbox-option {
+    padding: 12px 16px;
+    min-height: 56px;
+    border-radius: 20px;
+}
+.account-card .mailbox-option:first-child {
+    border-radius: 20px 20px 4px 4px;
+}
+.account-card .mailbox-option:last-child {
+    border-radius: 4px 4px 20px 20px;
+}
+.account-add-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex: none !important;
+    color: var(--text-muted);
+}
+.sheet-popover .account-links {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+    border-top: 0;
+    margin-top: 12px;
+    padding-top: 8px;
+    font-size: 0.75rem;
+}
+.photo-intro {
+    margin: -8px 0 20px;
+    font-size: 0.875rem;
+}
+.photo-current {
+    display: grid;
+    place-items: center;
+    padding: 8px 0 16px;
+}
+.photo-cropper {
+    display: grid;
+    gap: 16px;
+    justify-items: center;
+}
+.photo-stage {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    border-radius: 12px;
+    overflow: hidden;
+    touch-action: none;
+    background: var(--surface-subtle);
+}
+.photo-stage canvas {
+    display: block;
+    width: 280px;
+    height: 280px;
+    cursor: grab;
+}
+.photo-stage canvas:active {
+    cursor: grabbing;
+}
+.photo-stage canvas:focus-visible {
+    outline: 3px solid var(--brand-accent);
+    outline-offset: -3px;
+}
+.photo-mask {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 50%;
+    box-shadow: 0 0 0 200px rgb(16 33 54 / 0.55);
+    outline: 2px solid rgb(255 255 255 / 0.9);
+    outline-offset: -2px;
+}
+.photo-controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 280px;
+}
+.photo-zoom {
+    flex: 1;
+    display: grid;
+    gap: 6px;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+}
+.photo-zoom input {
+    width: 100%;
+    accent-color: var(--brand-accent);
+}
+.photo-actions {
+    margin-top: 20px;
+}
+.profile-photo-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 4px 0 28px;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--line);
+}
+.profile-photo-setting h2 {
+    font-size: 1rem;
+    margin: 0 0 6px;
+}
+.profile-photo-setting p {
+    color: var(--text-muted);
+    max-width: 48ch;
+}
+@media (max-width: 767px) {
+    .photo-stage,
+    .photo-stage canvas,
+    .photo-controls {
+        width: min(280px, 100%);
     }
 }

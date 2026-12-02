@@ -8,7 +8,7 @@ import {
     QuickSettingsSheet,
     type MailShellData,
 } from '@/components/webmail/mail-shell';
-import { Brand, IconButton, Sheet } from '@/components/webmail/ui';
+import { Avatar, Brand, IconButton, Sheet } from '@/components/webmail/ui';
 import { initials, type Preferences } from '@/lib/mail';
 import { useMailPreferences } from '@/lib/mail-preferences';
 
@@ -95,7 +95,11 @@ export default function MailShellLayout({ children }: { children: ReactNode }) {
                         aria-label={`${initials(user.name)} · Account and mailboxes`}
                         onClick={() => setAccount(true)}
                     >
-                        {initials(user.name)}
+                        <Avatar
+                            name={user.name}
+                            src={user.avatar_url as string | null | undefined}
+                            size={32}
+                        />
                     </button>
                 </form>
                 <div className="header-actions">
@@ -120,7 +124,11 @@ export default function MailShellLayout({ children }: { children: ReactNode }) {
                         aria-label={`${initials(user.name)} · Account and mailboxes`}
                         onClick={() => setAccount(true)}
                     >
-                        {initials(user.name)}
+                        <Avatar
+                            name={user.name}
+                            src={user.avatar_url as string | null | undefined}
+                            size={32}
+                        />
                     </button>
                 </div>
             </header>

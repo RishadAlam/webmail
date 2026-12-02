@@ -8,6 +8,7 @@ use App\Http\Controllers\HelpController;
 use App\Http\Controllers\InternalSyncController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ProviderConnectionController;
+use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Settings\MailSettingsController;
 use App\Http\Controllers\TrashController;
 use Illuminate\Http\Request;
@@ -28,6 +29,9 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/mail/{mailbox}/trash', [TrashController::class, 'destroy'])->middleware('throttle:10,1,mail-purge');
     Route::post('/operations/{operation}/undo', [MailController::class, 'undo']);
     Route::put('/preferences', [MailSettingsController::class, 'preferences']);
+    Route::get('/avatars/{user}', [AvatarController::class, 'show'])->name('avatar.show');
+    Route::post('/settings/profile/photo', [AvatarController::class, 'store'])->middleware('throttle:10,1,avatar')->name('avatar.store');
+    Route::delete('/settings/profile/photo', [AvatarController::class, 'destroy'])->middleware('throttle:10,1,avatar')->name('avatar.destroy');
     Route::post('/sync', [MailController::class, 'sync'])->middleware('throttle:2,1,mail-sync');
     Route::post('/mail/{mailbox}/drafts', [DraftController::class, 'create'])->middleware('throttle:20,1,draft-create');
     Route::put('/drafts/{draft}', [DraftController::class, 'update'])->middleware('throttle:60,1,draft-save');

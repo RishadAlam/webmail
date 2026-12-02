@@ -6,6 +6,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,6 +30,8 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $recovery_email
  * @property Carbon|null $recovery_email_verified_at
  * @property int $auth_version
+ * @property int|null $avatar_version
+ * @property-read string|null $avatar_url
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -39,8 +42,21 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     protected $attributes = ['active' => true, 'role' => 'member'];
 
+    protected $appends = ['avatar_url'];
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /** @return Attribute<string|null, never> */
+    protected function avatarUrl(): Attribute
+    {
+        return Attribute::get($this->avatarPath(...));
+    }
+
+    private function avatarPath(): ?string
+    {
+        return $this->avatar_version ? '/avatars/'.$this->id.'?v='.$this->avatar_version : null;
+    }
 
     /** @return HasMany<TrustedDevice, $this> */
     public function trustedDevices(): HasMany

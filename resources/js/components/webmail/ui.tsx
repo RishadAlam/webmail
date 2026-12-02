@@ -4,6 +4,7 @@ import { Check, X, type LucideIcon } from 'lucide-react';
 import { useRef, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { PRODUCT_NAME, PRODUCT_BYLINE, PRODUCT_TITLE } from '@/lib/brand';
+import { initials } from '@/lib/mail';
 export function IconButton({
     icon: Icon,
     label,
@@ -33,6 +34,45 @@ export function IconButton({
         </button>
     );
 }
+const avatarTones = [
+    '#2d524a',
+    '#1f5aa6',
+    '#8e3b46',
+    '#7a5200',
+    '#0f6b73',
+    '#4f5b6a',
+];
+export function Avatar({
+    name,
+    src,
+    size = 32,
+    className = '',
+}: {
+    name: string;
+    src?: string | null;
+    size?: number;
+    className?: string;
+}) {
+    const tone =
+        avatarTones[
+            [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) %
+                avatarTones.length
+        ];
+    return (
+        <span
+            className={`avatar ${className}`}
+            style={{
+                width: size,
+                height: size,
+                fontSize: Math.round(size * 0.42),
+                background: src ? undefined : tone,
+            }}
+            aria-hidden="true"
+        >
+            {src ? <img src={src} alt="" draggable={false} /> : initials(name)}
+        </span>
+    );
+}
 export function Brand() {
     return (
         <span className="brand" role="img" aria-label={PRODUCT_TITLE}>
@@ -51,10 +91,12 @@ export function Sheet({
     side = 'right',
     branded = false,
     scrim = true,
+    closeLabel,
 }: {
     open: boolean;
     onClose: () => void;
     title: string;
+    closeLabel?: string;
     children: ReactNode;
     side?: 'right' | 'left' | 'bottom' | 'popover' | 'search';
     branded?: boolean;
@@ -117,7 +159,10 @@ export function Sheet({
                             {branded ? <Brand /> : title}
                         </Dialog.Title>
                         <Dialog.Close asChild>
-                            <IconButton icon={X} label={`Close ${title}`} />
+                            <IconButton
+                                icon={X}
+                                label={closeLabel ?? `Close ${title}`}
+                            />
                         </Dialog.Close>
                     </div>
                     {children}
