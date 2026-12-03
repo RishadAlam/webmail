@@ -64,9 +64,12 @@ class SenderPhotoTest extends TestCase
         return $this->hosts[$host] ?? [];
     }
 
-    private function message(string $from, string $topHeaders, string $senderHeaders = ''): Message
+    private const CLOUDFLARE_RECEIVED = "Received: from mail.example.net (2001:db8::1) by cloudflare-email.net (cloudflare) id Ab12 for <studio@example.test>; Wed, 02 Dec 2026 09:37:39 +0000\r\n";
+
+    /** Laid out like real Cloudflare Email Routing mail: its Received line, its block, then the sender's own headers. */
+    private function message(string $from, string $cloudflareBlock, string $senderHeaders = '', string $firstReceived = self::CLOUDFLARE_RECEIVED): Message
     {
-        $raw = $topHeaders."Received: from mail.example.net by mx.cloudflare.net with ESMTPS\r\n".$senderHeaders
+        $raw = $firstReceived.$cloudflareBlock."Received: by mail.example.net with SMTP id 1\r\n".$senderHeaders
             ."From: Sender <$from>\r\nTo: studio@example.test\r\nSubject: Fictional\r\n\r\nHello.";
 
         return Message::create(['mailbox_id' => $this->box->id, 'thread_id' => (string) Str::uuid(), 'message_id' => '<'.Str::uuid().'@example.net>',
@@ -76,7 +79,11 @@ class SenderPhotoTest extends TestCase
 
     private function passed(string $domain): string
     {
-        return "ARC-Authentication-Results: i=1; mx.cloudflare.net;\r\n\tdkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=reject; spf=pass smtp.mailfrom=$domain\r\n";
+        return "ARC-Seal: i=2; a=rsa-sha256; d=cloudflare.net; cv=none\r\n"
+            ."ARC-Authentication-Results: i=2; mx.cloudflare.net; dkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=none\r\n"
+            ."Received-SPF: none (mx.cloudflare.net: no SPF records found)\r\n"
+            ."Authentication-Results: mx.cloudflare.net;\r\n\tdkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=none; spf=none\r\n"
+            ."X-CF-SpamH-Score: 1\r\n";
     }
 
     public function test_a_bimi_logo_is_served_for_mail_that_passed_dmarc_and_cached(): void
@@ -116,16 +123,18 @@ class SenderPhotoTest extends TestCase
         $this->txt['default._bimi.bank.example'] = ['v=BIMI1; l=https://logos.bank.example/bimi.svg'];
         $this->hosts['logos.bank.example'] = ['93.184.216.34'];
 
-        $plain = $this->message('alerts@bank.example', '');
-        $injected = $this->message('alerts@bank.example', '', $this->passed('bank.example'));
+        $failedBlock = str_replace('dmarc=pass', 'dmarc=fail', $this->passed('bank.example'));
+        $plain = $this->message('alerts@bank.example', "Received-SPF: none\r\n");
+        $injected = $this->message('alerts@bank.example', "Received-SPF: none\r\n", $this->passed('bank.example'));
+        $appendedAfterFail = $this->message('alerts@bank.example', $failedBlock.$this->passed('bank.example'));
         $otherServer = $this->message('alerts@bank.example', str_replace('mx.cloudflare.net', 'mx.attacker.example', $this->passed('bank.example')));
         $otherDomain = $this->message('alerts@bank.example', $this->passed('attacker.example'));
-        $failed = $this->message('alerts@bank.example', str_replace('dmarc=pass', 'dmarc=fail', $this->passed('bank.example')));
-        $relayFirst = $this->message('alerts@bank.example', "Received: from a by relay.attacker.example with SMTP\r\n".$this->passed('bank.example'));
-        $secondBy = $this->message('alerts@bank.example', $this->passed('bank.example')."Received: from a by relay.attacker.example id x by mx.cloudflare.net\r\n");
+        $failed = $this->message('alerts@bank.example', $failedBlock);
+        $relayFirst = $this->message('alerts@bank.example', $this->passed('bank.example'), '', "Received: from a by relay.attacker.example with SMTP\r\n");
+        $secondBy = $this->message('alerts@bank.example', $this->passed('bank.example'), '', "Received: from a by relay.attacker.example id x by cloudflare-email.net (cloudflare)\r\n");
         app(SenderPhotos::class)->prefetch();
 
-        foreach ([$plain, $injected, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
+        foreach ([$plain, $injected, $appendedAfterFail, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
             $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
         }
         Http::assertNothingSent();

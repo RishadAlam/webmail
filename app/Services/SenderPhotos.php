@@ -39,7 +39,7 @@ class SenderPhotos
     public function __construct(private DnsLookup $dns) {}
 
     /** This row's data holds the id of the last message prefetch checked. A new key re-checks recent mail. */
-    public const CURSOR_KEY = '#cursor-v2';
+    public const CURSOR_KEY = '#cursor-v3';
 
     /** How far back a fresh cursor starts, so mail received before a new source still gets checked. */
     private const BACKFILL = 500;
@@ -135,8 +135,9 @@ class SenderPhotos
 
     /**
      * The From domain when the receiving server's own result says DMARC passed for it.
-     * Receivers prepend their headers, so the first Received line must be the trusted
-     * receiver's, and only results above it are its own; anything lower may be the sender's.
+     * The receiver prepends one block: its Received line first, then its ARC, Received-SPF,
+     * Authentication-Results and X-CF headers. Only the first Authentication-Results inside
+     * that block counts; anything after the block may have been written by the sender.
      */
     public function authenticatedDomain(string $raw, string $fromEmail): ?string
     {
@@ -146,23 +147,21 @@ class SenderPhotos
         }
         $head = preg_split("/\r?\n\r?\n/", $raw, 2)[0] ?? '';
         $lines = preg_split("/\r?\n/", (string) preg_replace("/\r?\n[ \t]+/", ' ', $head)) ?: [];
+        $receivers = array_values(array_map('strtolower', (array) config('webmail.trusted_receivers', ['cloudflare-email.net'])));
         $trusted = array_values(array_map('strtolower', (array) config('webmail.trusted_authserv_ids', ['mx.cloudflare.net'])));
-        $results = [];
-        foreach ($lines as $line) {
-            if (preg_match('/^received:/i', $line)) {
-                if (! preg_match('/^received:.*?\sby\s+([a-z0-9.-]+)/i', $line, $by) || ! in_array(strtolower($by[1]), $trusted, true)) {
-                    return null;
-                }
-                foreach ($results as $result) {
-                    if ($this->dmarcPassFor($result, $trusted, $domain)) {
-                        return $domain;
-                    }
-                }
-
+        if (! preg_match('/^received:.*?\sby\s+([a-z0-9.-]+)/i', $lines[0], $by) || ! in_array(strtolower($by[1]), $receivers, true)) {
+            return null;
+        }
+        foreach (array_slice($lines, 1) as $line) {
+            if (! preg_match('/^([a-z0-9-]+):\s*(.*)$/i', $line, $header)) {
                 return null;
             }
-            if (preg_match('/^(?:arc-)?authentication-results:\s*(.*)$/i', $line, $value)) {
-                $results[] = $value[1];
+            $name = strtolower($header[1]);
+            if ($name === 'authentication-results') {
+                return $this->dmarcPassFor($header[2], $trusted, $domain) ? $domain : null;
+            }
+            if (! in_array($name, ['arc-seal', 'arc-message-signature', 'arc-authentication-results', 'received-spf'], true) && ! str_starts_with($name, 'x-cf-')) {
+                return null;
             }
         }
 

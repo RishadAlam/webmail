@@ -2,7 +2,8 @@
 
 return [
     'strict_free' => true,
-    // Receivers whose DMARC result is trusted for sender photos; their headers sit above their Received line.
+    // The receiver whose Received line must come first, and the authserv-id of its DMARC result; its block follows that line.
+    'trusted_receivers' => ['cloudflare-email.net'],
     'trusted_authserv_ids' => ['mx.cloudflare.net'],
     'sender_photos' => (bool) env('WEBMAIL_SENDER_PHOTOS', true),
     'provider' => env('WEBMAIL_PROVIDER', 'mock'),
