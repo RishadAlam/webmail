@@ -55,6 +55,33 @@ class AuthenticationTest extends TestCase
     }
     /* @end-chisel-2fa */
 
+    public function test_staying_signed_in_sets_a_remember_cookie_only_when_chosen()
+    {
+        $user = User::factory()->create();
+        $recaller = $this->app['auth']->guard('web')->getRecallerName();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password', 'remember' => '1'])
+            ->assertCookie($recaller);
+        $this->post(route('logout'));
+        $this->app['auth']->forgetGuards();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertCookieMissing($recaller);
+    }
+
+    public function test_staying_signed_in_waits_for_the_two_factor_challenge()
+    {
+        $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+        $user = User::factory()->withTwoFactor()->create();
+        $recaller = $this->app['auth']->guard('web')->getRecallerName();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password', 'remember' => '1'])
+            ->assertRedirect(route('two-factor.login'))
+            ->assertCookieMissing($recaller);
+        $this->post('/two-factor-challenge', ['recovery_code' => 'recovery-code-1'])
+            ->assertCookie($recaller);
+    }
+
     public function test_users_can_not_authenticate_with_invalid_password()
     {
         $user = User::factory()->create();
