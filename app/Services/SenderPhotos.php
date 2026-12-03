@@ -135,9 +135,9 @@ class SenderPhotos
 
     /**
      * The From domain when the receiving server's own result says DMARC passed for it.
-     * The receiver prepends one block: its Received line first, then its ARC, Received-SPF,
-     * Authentication-Results and X-CF headers. Only the first Authentication-Results inside
-     * that block counts; anything after the block may have been written by the sender.
+     * The receiver prepends one block: its Received line, its ARC-Seal, its ARC and plain
+     * Authentication-Results, then its X-CF lines. Both results must pass and must come
+     * before the first X-CF line, which a sender's own headers can only follow.
      */
     public function authenticatedDomain(string $raw, string $fromEmail): ?string
     {
@@ -152,15 +152,22 @@ class SenderPhotos
         if (! preg_match('/^received:.*?\sby\s+([a-z0-9.-]+)/i', $lines[0], $by) || ! in_array(strtolower($by[1]), $receivers, true)) {
             return null;
         }
+        $sealed = $arcPass = $resultPass = null;
         foreach (array_slice($lines, 1) as $line) {
             if (! preg_match('/^([a-z0-9-]+):\s*(.*)$/i', $line, $header)) {
                 return null;
             }
-            $name = strtolower($header[1]);
-            if ($name === 'authentication-results') {
-                return $this->dmarcPassFor($header[2], $trusted, $domain) ? $domain : null;
-            }
-            if (! in_array($name, ['arc-seal', 'arc-message-signature', 'arc-authentication-results', 'received-spf'], true) && ! str_starts_with($name, 'x-cf-')) {
+            [$name, $value] = [strtolower($header[1]), $header[2]];
+            if ($name === 'arc-seal') {
+                $sealed ??= preg_match('/(?:^|;)\s*d=([a-z0-9.-]+)/i', $value, $d) === 1 && in_array(strtolower($d[1]), $receivers, true);
+            } elseif ($name === 'arc-authentication-results') {
+                $arcPass ??= $this->dmarcPassFor($value, $trusted, $domain);
+            } elseif ($name === 'authentication-results') {
+                $resultPass ??= $this->dmarcPassFor($value, $trusted, $domain);
+            } elseif (str_starts_with($name, 'x-cf-')) {
+                // The receiver's closing line: decide on what it wrote above.
+                return $sealed && $arcPass && $resultPass ? $domain : null;
+            } elseif (! in_array($name, ['arc-message-signature', 'received-spf'], true)) {
                 return null;
             }
         }

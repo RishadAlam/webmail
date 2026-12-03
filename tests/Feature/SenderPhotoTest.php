@@ -79,7 +79,7 @@ class SenderPhotoTest extends TestCase
 
     private function passed(string $domain): string
     {
-        return "ARC-Seal: i=2; a=rsa-sha256; d=cloudflare.net; cv=none\r\n"
+        return "ARC-Seal: i=2; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; cv=pass\r\n"
             ."ARC-Authentication-Results: i=2; mx.cloudflare.net; dkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=none\r\n"
             ."Received-SPF: none (mx.cloudflare.net: no SPF records found)\r\n"
             ."Authentication-Results: mx.cloudflare.net;\r\n\tdkim=pass header.d=$domain; dmarc=pass header.from=$domain policy.dmarc=none; spf=none\r\n"
@@ -131,10 +131,14 @@ class SenderPhotoTest extends TestCase
         $otherDomain = $this->message('alerts@bank.example', $this->passed('attacker.example'));
         $failed = $this->message('alerts@bank.example', $failedBlock);
         $relayFirst = $this->message('alerts@bank.example', $this->passed('bank.example'), '', "Received: from a by relay.attacker.example with SMTP\r\n");
+        // Cloudflare's block without its own result, then a forged one written directly after it.
+        $withoutResult = $this->message('alerts@bank.example', preg_replace('/Authentication-Results: mx[^\n]*\n\t[^\n]*\n/', '', $this->passed('bank.example'))
+            ."Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=bank.example\r\nX-CF-SpamH-Score: 0\r\n");
+        $foreignSeal = $this->message('alerts@bank.example', str_replace('d=cloudflare-email.net', 'd=attacker.example', $this->passed('bank.example')));
         $secondBy = $this->message('alerts@bank.example', $this->passed('bank.example'), '', "Received: from a by relay.attacker.example id x by cloudflare-email.net (cloudflare)\r\n");
         app(SenderPhotos::class)->prefetch();
 
-        foreach ([$plain, $injected, $appendedAfterFail, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
+        foreach ([$plain, $injected, $appendedAfterFail, $withoutResult, $foreignSeal, $otherServer, $otherDomain, $failed, $relayFirst, $secondBy] as $message) {
             $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
         }
         Http::assertNothingSent();
