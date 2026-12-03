@@ -166,7 +166,7 @@ class SenderPhotoTest extends TestCase
                 .'<link rel="apple-touch-icon" href="/apple-icon?v=1&amp;x=2" sizes="180x180"></head><body>Shop</body></html>'),
             'https://www.shop.example/apple-icon*' => Http::response(base64_decode(self::ICON_40, true), 200, ['Content-Type' => 'image/png']),
         ]);
-        $message = $this->message('news@mail.shop.example', $this->passed('mail.shop.example'));
+        $message = $this->message('news@shop.example', $this->passed('shop.example'));
         app(SenderPhotos::class)->prefetch();
 
         $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()->assertHeader('Content-Type', 'image/png');
@@ -203,6 +203,33 @@ class SenderPhotoTest extends TestCase
         $this->get('/messages/'.$redirected->id.'/sender-photo')->assertNotFound();
         $this->get('/messages/'.$tiny->id.'/sender-photo')->assertNotFound();
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'intranet.redirect.example'));
+    }
+
+    public function test_a_tenant_subdomain_never_borrows_its_platform_logo_or_icon(): void
+    {
+        $this->txt['default._bimi.platform.example'] = ['v=BIMI1; l=https://logos.platform.example/bimi.svg'];
+        $this->hosts['logos.platform.example'] = ['93.184.216.34'];
+        $this->hosts['platform.example'] = ['93.184.216.34'];
+        Http::fake(['gravatar.com/*' => Http::response('', 404)]);
+        $message = $this->message('shop@tenant.platform.example', $this->passed('tenant.platform.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '://platform.example') || str_contains($request->url(), 'logos.platform.example'));
+    }
+
+    public function test_compressed_responses_are_refused_so_the_size_cap_holds(): void
+    {
+        $this->hosts['zip.example'] = ['93.184.216.34'];
+        Http::fake([
+            'gravatar.com/*' => Http::response('', 404),
+            'https://zip.example/*' => Http::response(base64_decode(self::ICON_40, true), 200, ['Content-Type' => 'image/png', 'Content-Encoding' => 'gzip']),
+        ]);
+        $message = $this->message('a@zip.example', $this->passed('zip.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        Http::assertSent(fn ($request) => $request->hasHeader('Accept-Encoding', 'identity') && str_contains($request->url(), 'zip.example'));
     }
 
     public function test_only_people_with_access_to_the_mailbox_can_load_a_sender_photo(): void

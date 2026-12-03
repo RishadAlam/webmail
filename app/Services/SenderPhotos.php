@@ -80,17 +80,22 @@ class SenderPhotos
             if (microtime(true) >= $deadline) {
                 break;
             }
+            // Saved before the lookup, so a message that crashes the run is skipped next time instead of repeated.
+            $this->saveCursor($message->id);
             foreach ($this->keys($message) ?? [] as $key) {
                 if ($this->cached($key, fn () => $this->lookup($key))) {
                     break;
                 }
             }
-            $after = $message->id;
             $checked++;
         }
-        DB::table('sender_photos')->upsert([['key' => self::CURSOR_KEY, 'mime' => null, 'data' => (string) $after, 'checked_at' => now()]], ['key'], ['data', 'checked_at']);
 
         return $checked;
+    }
+
+    private function saveCursor(int $messageId): void
+    {
+        DB::table('sender_photos')->upsert([['key' => self::CURSOR_KEY, 'mime' => null, 'data' => (string) $messageId, 'checked_at' => now()]], ['key'], ['data', 'checked_at']);
     }
 
     /**
@@ -108,11 +113,12 @@ class SenderPhotos
         if ($domain === null) {
             return null;
         }
-        $site = $this->siteDomain($domain);
 
-        return in_array($site, self::FREE_MAIL, true)
+        // Only the exact domain that passed DMARC: a parent such as github.io or myshopify.com
+        // belongs to someone else, so a tenant subdomain must not borrow its logo.
+        return in_array($domain, self::FREE_MAIL, true)
             ? ['b:'.$domain, 'g:'.hash('sha256', $email)]
-            : ['b:'.$domain, 'g:'.hash('sha256', $email), 'w:'.$site];
+            : ['b:'.$domain, 'g:'.hash('sha256', $email), 'w:'.$domain];
     }
 
     /** @return array{mime: string, data: string}|null */
@@ -125,17 +131,6 @@ class SenderPhotos
             'g' => $this->gravatar($value),
             default => $this->websiteIcon($value),
         };
-    }
-
-    /** The registrable domain, so mail from news.shop.example uses shop.example's website. */
-    private function siteDomain(string $domain): string
-    {
-        $labels = explode('.', $domain);
-        $count = count($labels);
-        // Two-level country suffixes such as co.uk or com.au keep one more label.
-        $keep = $count >= 3 && strlen($labels[$count - 1]) === 2 && strlen($labels[$count - 2]) <= 3 ? 3 : 2;
-
-        return implode('.', array_slice($labels, -$keep));
     }
 
     /**
@@ -223,17 +218,13 @@ class SenderPhotos
     /** @return array{mime: string, data: string}|null */
     private function bimi(string $domain): ?array
     {
-        $labels = explode('.', $domain);
-        $candidates = array_unique([$domain, implode('.', array_slice($labels, -2))]);
-        foreach ($candidates as $candidate) {
-            foreach ($this->dns->txt('default._bimi.'.$candidate) as $record) {
-                if (! preg_match('/^\s*v=BIMI1\s*;/i', $record) || ! preg_match('/(?:^|;)\s*l=([^;\s]+)/i', $record, $location)) {
-                    continue;
-                }
-                $svg = $this->fetchPublic($location[1], self::MAX_SVG_BYTES)['body'] ?? null;
-
-                return $svg !== null && $this->safeSvg($svg) ? ['mime' => 'image/svg+xml', 'data' => $svg] : null;
+        foreach ($this->dns->txt('default._bimi.'.$domain) as $record) {
+            if (! preg_match('/^\s*v=BIMI1\s*;/i', $record) || ! preg_match('/(?:^|;)\s*l=([^;\s]+)/i', $record, $location)) {
+                continue;
             }
+            $svg = $this->fetchPublic($location[1], self::MAX_SVG_BYTES)['body'] ?? null;
+
+            return $svg !== null && $this->safeSvg($svg) ? ['mime' => 'image/svg+xml', 'data' => $svg] : null;
         }
 
         return null;
@@ -242,10 +233,11 @@ class SenderPhotos
     /** @return array{mime: string, data: string}|null */
     private function gravatar(string $hash): ?array
     {
-        $response = Http::timeout(4)->connectTimeout(3)->withoutRedirecting()
-            ->get('https://gravatar.com/avatar/'.$hash, ['s' => 96, 'd' => '404']);
+        $response = Http::timeout(4)->connectTimeout(3)->withoutRedirecting()->withHeaders(['Accept-Encoding' => 'identity'])
+            ->withOptions(['decode_content' => false])->get('https://gravatar.com/avatar/'.$hash, ['s' => 96, 'd' => '404']);
 
-        return $response->ok() && strlen($response->body()) <= self::MAX_IMAGE_BYTES ? $this->image($response->body(), 1) : null;
+        return $response->ok() && $response->header('Content-Encoding') === '' && strlen($response->body()) <= self::MAX_IMAGE_BYTES
+            ? $this->image($response->body(), 1) : null;
     }
 
     /**
@@ -338,7 +330,9 @@ class SenderPhotos
         }
         $ip = (string) reset($public);
         $pinned = str_contains($ip, ':') ? '['.$ip.']' : $ip;
-        $response = Http::timeout(4)->connectTimeout(3)->withoutRedirecting()->withOptions([
+        // Compressed bodies are refused, so the size cap measures exactly what is held in memory.
+        $response = Http::timeout(4)->connectTimeout(3)->withoutRedirecting()->withHeaders(['Accept-Encoding' => 'identity'])->withOptions([
+            'decode_content' => false,
             'curl' => [CURLOPT_RESOLVE => [$host.':443:'.$pinned]],
             'progress' => function (int $total, int $downloaded) use ($maxBytes) {
                 if ($total > $maxBytes || $downloaded > $maxBytes) {
@@ -353,7 +347,12 @@ class SenderPhotos
             return $next === null ? null : $this->fetchPublic($next, $maxBytes, $redirects - 1);
         }
 
-        return $response->ok() && strlen($response->body()) <= $maxBytes ? ['body' => $response->body(), 'url' => $url] : null;
+        $encoding = strtolower(trim($response->header('Content-Encoding')));
+        if (! $response->ok() || ! in_array($encoding, ['', 'identity'], true)) {
+            return null;
+        }
+
+        return strlen($response->body()) <= $maxBytes ? ['body' => $response->body(), 'url' => $url] : null;
     }
 
     /** BIMI logos are SVG Tiny PS: no scripts, no external references, no entity tricks. */
