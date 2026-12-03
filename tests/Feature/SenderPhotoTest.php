@@ -151,6 +151,60 @@ class SenderPhotoTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'logos.inside.example'));
     }
 
+    private const ICON_40 = 'iVBORw0KGgoAAAANSUhEUgAAACgAAAAoAQMAAAC2MCouAAAAA1BMVEUeeMjDmwrcAAAADElEQVQI12NgGFkAAADwAAHXt5aiAAAAAElFTkSuQmCC';
+
+    private const ICON_16 = 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAQMAAAAlPW0iAAAAA1BMVEUeeMjDmwrcAAAADElEQVQI12NgIA0AAAAwAAHHqoWOAAAAAElFTkSuQmCC';
+
+    public function test_a_company_website_icon_is_used_after_bimi_and_gravatar_following_checked_redirects(): void
+    {
+        $this->hosts['shop.example'] = ['93.184.216.34'];
+        $this->hosts['www.shop.example'] = ['93.184.216.35'];
+        Http::fake([
+            'gravatar.com/*' => Http::response('', 404),
+            'https://shop.example/' => Http::response('', 301, ['Location' => 'https://www.shop.example/']),
+            'https://www.shop.example/' => Http::response('<html><head><link rel="icon" href="/tiny.png" sizes="16x16">'
+                .'<link rel="apple-touch-icon" href="/apple-icon?v=1&amp;x=2" sizes="180x180"></head><body>Shop</body></html>'),
+            'https://www.shop.example/apple-icon*' => Http::response(base64_decode(self::ICON_40, true), 200, ['Content-Type' => 'image/png']),
+        ]);
+        $message = $this->message('news@mail.shop.example', $this->passed('mail.shop.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertOk()->assertHeader('Content-Type', 'image/png');
+        Http::assertSent(fn ($request) => $request->url() === 'https://www.shop.example/apple-icon?v=1&x=2');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'tiny.png'));
+    }
+
+    public function test_free_mail_senders_never_get_their_provider_website_icon(): void
+    {
+        $this->hosts['gmail.com'] = ['93.184.216.34'];
+        Http::fake(['gravatar.com/*' => Http::response('', 404)]);
+        $message = $this->message('friend@gmail.com', $this->passed('gmail.com'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$message->id.'/sender-photo')->assertNotFound();
+        Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'https://gmail.com/'));
+    }
+
+    public function test_website_icons_refuse_private_redirects_and_tiny_images(): void
+    {
+        $this->hosts['redirect.example'] = ['93.184.216.34'];
+        $this->hosts['intranet.redirect.example'] = ['192.168.1.10'];
+        $this->hosts['tiny.example'] = ['93.184.216.36'];
+        Http::fake([
+            'gravatar.com/*' => Http::response('', 404),
+            'https://redirect.example/*' => Http::response('', 302, ['Location' => 'https://intranet.redirect.example/']),
+            'https://tiny.example/' => Http::response('<head><link rel="icon" href="/favicon.png"></head>'),
+            'https://tiny.example/*' => Http::response(base64_decode(self::ICON_16, true), 200, ['Content-Type' => 'image/png']),
+        ]);
+        $redirected = $this->message('a@redirect.example', $this->passed('redirect.example'));
+        $tiny = $this->message('a@tiny.example', $this->passed('tiny.example'));
+        app(SenderPhotos::class)->prefetch();
+
+        $this->get('/messages/'.$redirected->id.'/sender-photo')->assertNotFound();
+        $this->get('/messages/'.$tiny->id.'/sender-photo')->assertNotFound();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'intranet.redirect.example'));
+    }
+
     public function test_only_people_with_access_to_the_mailbox_can_load_a_sender_photo(): void
     {
         Http::fake();

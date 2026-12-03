@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Sender pictures for authenticated mail, like Gmail's: a BIMI brand logo, else a Gravatar.
+ * Sender pictures for authenticated mail, like Gmail's: a BIMI brand logo, else a Gravatar,
+ * else the icon of the sender company's own website (never for free-mail providers).
  * Only mail whose DMARC result from the receiving server passed for the From domain gets one,
  * so a spoofed sender never borrows a brand's logo. Lookups run from the cron after delivery,
  * never when mail is opened, so a sender's DNS or logo host cannot learn when it was read.
@@ -18,16 +19,30 @@ class SenderPhotos
 
     public const MAX_IMAGE_BYTES = 65536;
 
+    public const MAX_ICON_BYTES = 131072;
+
+    public const MAX_PAGE_BYTES = 1572864;
+
+    private const MIN_ICON_SIDE = 32;
+
+    /** Senders on these providers are people, not companies: their website icon is the provider's logo. */
+    private const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com',
+        'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'mail.com', 'yandex.com',
+        'yandex.ru', 'zoho.com', 'zohomail.com', 'hey.com', 'fastmail.com', 'tutanota.com', 'tuta.io', 'qq.com', '163.com', '126.com', 'rediffmail.com'];
+
     private const FOUND_DAYS = 30;
 
     private const MISSING_DAYS = 7;
 
-    private const IMAGE_TYPES = [IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_PNG => 'image/png', IMAGETYPE_GIF => 'image/gif', IMAGETYPE_WEBP => 'image/webp'];
+    private const IMAGE_TYPES = [IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_PNG => 'image/png', IMAGETYPE_GIF => 'image/gif', IMAGETYPE_WEBP => 'image/webp', IMAGETYPE_ICO => 'image/x-icon'];
 
     public function __construct(private DnsLookup $dns) {}
 
-    /** This row's data holds the id of the last message prefetch checked. */
-    public const CURSOR_KEY = '#cursor';
+    /** This row's data holds the id of the last message prefetch checked. A new key re-checks recent mail. */
+    public const CURSOR_KEY = '#cursor-v2';
+
+    /** How far back a fresh cursor starts, so mail received before a new source still gets checked. */
+    private const BACKFILL = 500;
 
     /**
      * Reads the cache only: opening mail never triggers a lookup.
@@ -58,16 +73,17 @@ class SenderPhotos
         }
         $deadline = microtime(true) + $budgetSeconds;
         $cursor = DB::table('sender_photos')->where('key', self::CURSOR_KEY)->value('data');
-        // The first run starts at recent mail instead of looking up every sender in the archive.
-        $after = $cursor !== null ? (int) $cursor : max(0, (int) Message::max('id') - $limit);
+        // A fresh cursor starts at recent mail instead of looking up every sender in the archive.
+        $after = $cursor !== null ? (int) $cursor : max(0, (int) Message::max('id') - self::BACKFILL);
         $checked = 0;
         foreach (Message::where('id', '>', $after)->where('folder', '!=', 'sent')->orderBy('id')->limit($limit)->get() as $message) {
             if (microtime(true) >= $deadline) {
                 break;
             }
-            [$bimi, $gravatar] = $this->keys($message) ?? [null, null];
-            if ($bimi && $gravatar && ! $this->cached($bimi, fn () => $this->bimi(substr($bimi, 2)))) {
-                $this->cached($gravatar, fn () => $this->gravatar(substr($gravatar, 2)));
+            foreach ($this->keys($message) ?? [] as $key) {
+                if ($this->cached($key, fn () => $this->lookup($key))) {
+                    break;
+                }
             }
             $after = $message->id;
             $checked++;
@@ -77,7 +93,11 @@ class SenderPhotos
         return $checked;
     }
 
-    /** @return array{0: string, 1: string}|null */
+    /**
+     * Cache keys in order of preference.
+     *
+     * @return list<string>|null
+     */
     private function keys(Message $message): ?array
     {
         if (! config('webmail.sender_photos') || $message->folder === 'sent') {
@@ -85,8 +105,37 @@ class SenderPhotos
         }
         $email = strtolower(trim((string) $message->from_email));
         $domain = $this->authenticatedDomain((string) $message->raw_mime, $email);
+        if ($domain === null) {
+            return null;
+        }
+        $site = $this->siteDomain($domain);
 
-        return $domain === null ? null : ['b:'.$domain, 'g:'.hash('sha256', $email)];
+        return in_array($site, self::FREE_MAIL, true)
+            ? ['b:'.$domain, 'g:'.hash('sha256', $email)]
+            : ['b:'.$domain, 'g:'.hash('sha256', $email), 'w:'.$site];
+    }
+
+    /** @return array{mime: string, data: string}|null */
+    private function lookup(string $key): ?array
+    {
+        $value = substr($key, 2);
+
+        return match ($key[0]) {
+            'b' => $this->bimi($value),
+            'g' => $this->gravatar($value),
+            default => $this->websiteIcon($value),
+        };
+    }
+
+    /** The registrable domain, so mail from news.shop.example uses shop.example's website. */
+    private function siteDomain(string $domain): string
+    {
+        $labels = explode('.', $domain);
+        $count = count($labels);
+        // Two-level country suffixes such as co.uk or com.au keep one more label.
+        $keep = $count >= 3 && strlen($labels[$count - 1]) === 2 && strlen($labels[$count - 2]) <= 3 ? 3 : 2;
+
+        return implode('.', array_slice($labels, -$keep));
     }
 
     /**
@@ -181,7 +230,7 @@ class SenderPhotos
                 if (! preg_match('/^\s*v=BIMI1\s*;/i', $record) || ! preg_match('/(?:^|;)\s*l=([^;\s]+)/i', $record, $location)) {
                     continue;
                 }
-                $svg = $this->fetchPublic($location[1], self::MAX_SVG_BYTES);
+                $svg = $this->fetchPublic($location[1], self::MAX_SVG_BYTES)['body'] ?? null;
 
                 return $svg !== null && $this->safeSvg($svg) ? ['mime' => 'image/svg+xml', 'data' => $svg] : null;
             }
@@ -195,17 +244,86 @@ class SenderPhotos
     {
         $response = Http::timeout(4)->connectTimeout(3)->withoutRedirecting()
             ->get('https://gravatar.com/avatar/'.$hash, ['s' => 96, 'd' => '404']);
-        if (! $response->ok() || strlen($response->body()) > self::MAX_IMAGE_BYTES) {
-            return null;
-        }
-        $info = @getimagesizefromstring($response->body());
-        $type = $info[2] ?? null;
 
-        return $info && isset(self::IMAGE_TYPES[$type]) ? ['mime' => self::IMAGE_TYPES[$type], 'data' => $response->body()] : null;
+        return $response->ok() && strlen($response->body()) <= self::MAX_IMAGE_BYTES ? $this->image($response->body(), 1) : null;
     }
 
-    /** HTTPS only, public addresses only, pinned to the checked address, no redirects, bounded size. */
-    private function fetchPublic(string $url, int $maxBytes): ?string
+    /**
+     * The largest icon the site declares, else its conventional icon paths.
+     *
+     * @return array{mime: string, data: string}|null
+     */
+    private function websiteIcon(string $site): ?array
+    {
+        $page = $this->fetchPublic('https://'.$site.'/', self::MAX_PAGE_BYTES, 3);
+        $base = $page['url'] ?? 'https://'.$site.'/';
+        $declared = [];
+        $head = $page ? (string) strstr($page['body'].'</head>', '</head>', true) : '';
+        preg_match_all('/<link\b[^>]*>/i', $head, $links);
+        foreach ($links[0] as $link) {
+            $rel = strtolower(preg_match('/\brel\s*=\s*["\']?([^"\'>]+)/i', $link, $m) ? $m[1] : '');
+            $href = preg_match('/\bhref\s*=\s*["\']?([^"\'\s>]+)/i', $link, $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5) : '';
+            if ($href === '' || str_starts_with($href, 'data:') || ! preg_match('/(^|\s)(apple-touch-icon|icon)(\s|$)/', $rel)) {
+                continue;
+            }
+            $side = preg_match_all('/(\d+)x\d+/i', preg_match('/\bsizes\s*=\s*["\']?([^"\'>]+)/i', $link, $m) ? $m[1] : '', $sizes) ? max(array_map('intval', $sizes[1])) : 0;
+            $score = (str_contains($rel, 'apple-touch-icon') ? 1000 : 0) + ($side ?: 16);
+            if (($url = $this->absolute($base, $href)) !== null) {
+                $declared[$url] = max($declared[$url] ?? 0, $score);
+            }
+        }
+        arsort($declared);
+        $candidates = array_unique([...array_keys($declared), 'https://'.$site.'/apple-touch-icon.png', 'https://'.$site.'/favicon.ico']);
+        foreach (array_slice($candidates, 0, 3) as $url) {
+            $icon = $this->fetchPublic($url, self::MAX_ICON_BYTES, 1);
+            $image = $icon ? $this->image($icon['body'], self::MIN_ICON_SIDE) : null;
+            if ($image) {
+                return $image;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{mime: string, data: string}|null */
+    private function image(string $bytes, int $minSide): ?array
+    {
+        if ($this->safeSvg($bytes)) {
+            return ['mime' => 'image/svg+xml', 'data' => $bytes];
+        }
+        $info = @getimagesizefromstring($bytes);
+        $type = $info[2] ?? null;
+
+        return $info && isset(self::IMAGE_TYPES[$type]) && min($info[0], $info[1]) >= $minSide
+            ? ['mime' => self::IMAGE_TYPES[$type], 'data' => $bytes] : null;
+    }
+
+    /** Resolves an icon or redirect target against the page it came from; HTTPS only. */
+    private function absolute(string $base, string $href): ?string
+    {
+        if (str_starts_with($href, '//')) {
+            $href = 'https:'.$href;
+        }
+        if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $href)) {
+            return str_starts_with(strtolower($href), 'https://') ? $href : null;
+        }
+        $parts = parse_url($base);
+        $origin = 'https://'.($parts['host'] ?? '');
+        if (str_starts_with($href, '/')) {
+            return $origin.$href;
+        }
+        $path = (string) ($parts['path'] ?? '/');
+
+        return $origin.substr($path, 0, (int) strrpos($path, '/') + 1).$href;
+    }
+
+    /**
+     * HTTPS only, public addresses only, pinned to the checked address, bounded size.
+     * Each redirect is checked the same way as the first request.
+     *
+     * @return array{body: string, url: string}|null
+     */
+    private function fetchPublic(string $url, int $maxBytes, int $redirects = 0): ?array
     {
         $parts = parse_url($url);
         $host = strtolower((string) ($parts['host'] ?? ''));
@@ -228,8 +346,14 @@ class SenderPhotos
                 }
             },
         ])->get($url);
+        $location = $response->header('Location');
+        if ($response->redirect() && $location !== '' && $redirects > 0) {
+            $next = $this->absolute($url, $location);
 
-        return $response->ok() && strlen($response->body()) <= $maxBytes ? $response->body() : null;
+            return $next === null ? null : $this->fetchPublic($next, $maxBytes, $redirects - 1);
+        }
+
+        return $response->ok() && strlen($response->body()) <= $maxBytes ? ['body' => $response->body(), 'url' => $url] : null;
     }
 
     /** BIMI logos are SVG Tiny PS: no scripts, no external references, no entity tricks. */
