@@ -232,6 +232,15 @@ export default function Login({
                             />
                             Show password
                         </label>
+                        <label className="signin-check">
+                            <input
+                                type="checkbox"
+                                name="remember"
+                                value="1"
+                                defaultChecked
+                            />
+                            Stay signed in on this device
+                        </label>
                         <AuthActions
                             processing={processing}
                             secondary={
