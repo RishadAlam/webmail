@@ -52,6 +52,12 @@ class SignedInAccounts
         $this->onDevice()->where('user_id', $id)->delete();
     }
 
+    /** The second step these devices completed no longer proves the account's current one. */
+    public function forgetSecondFactor(User $user): void
+    {
+        RememberedAccount::where('user_id', $user->id)->update(['mfa' => false]);
+    }
+
     public function forgetDevice(): void
     {
         $this->onDevice()->delete();
@@ -119,7 +125,8 @@ class SignedInAccounts
 
     private function keepOnDevice(User $user, bool $mfa): void
     {
-        $token = $this->deviceToken() ?? bin2hex(random_bytes(32));
+        $token = bin2hex(random_bytes(32));
+        $this->onDevice()->update(['device_hash' => hash('sha256', $token)]);
         $this->queueDeviceCookie($token);
         RememberedAccount::updateOrCreate(
             ['device_hash' => hash('sha256', $token), 'user_id' => $user->id],

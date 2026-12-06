@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\RememberedAccount;
 use App\Models\User;
 use App\Services\SignedInAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Tests\TestCase;
 
 class RememberedAccountsTest extends TestCase
@@ -119,5 +121,29 @@ class RememberedAccountsTest extends TestCase
         $this->assertSame([$first->id], $this->listedIds());
         $this->send('/accounts/'.$first->id.'/switch')->assertRedirect('/mail');
         $this->assertAuthenticatedAs($first);
+    }
+
+    public function test_a_device_token_sent_before_sign_in_is_replaced(): void
+    {
+        $user = User::factory()->create(['email' => 'first@webmail.test']);
+        $planted = str_repeat('ab', 32);
+        $this->device = $planted;
+        $this->signIn($user);
+
+        $this->assertNotNull($this->device);
+        $this->assertNotSame($planted, $this->device);
+        $this->assertDatabaseMissing('remembered_accounts', ['device_hash' => hash('sha256', $planted)]);
+        $this->assertDatabaseHas('remembered_accounts', ['device_hash' => hash('sha256', (string) $this->device), 'user_id' => $user->id]);
+    }
+
+    public function test_turning_off_two_step_drops_the_second_step_proof_on_devices(): void
+    {
+        $user = User::factory()->withTwoFactor()->create();
+        RememberedAccount::create(['device_hash' => str_repeat('0', 64), 'user_id' => $user->id, 'password_fingerprint' => str_repeat('0', 64),
+            'auth_version' => 0, 'mfa' => true, 'last_used_at' => now(), 'expires_at' => now()->addDay()]);
+
+        event(new TwoFactorAuthenticationDisabled($user));
+
+        $this->assertFalse(RememberedAccount::where('user_id', $user->id)->value('mfa'));
     }
 }
