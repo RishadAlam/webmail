@@ -8,6 +8,7 @@ use App\Http\Controllers\HelpController;
 use App\Http\Controllers\InternalSyncController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ProviderConnectionController;
+use App\Http\Controllers\Push\PushSubscriptionController;
 use App\Http\Controllers\SenderPhotoController;
 use App\Http\Controllers\Settings\AvatarController;
 use App\Http\Controllers\Settings\MailSettingsController;
@@ -67,6 +68,13 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/admin/connections/{field}', [ProviderConnectionController::class, 'destroy']);
         Route::post('/admin/connections/{connection}/test', [ProviderConnectionController::class, 'test']);
     });
+});
+
+Route::middleware('auth')->group(function () {
+    Route::get('/push/key', [PushSubscriptionController::class, 'key'])->middleware('throttle:30,1,push');
+    Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1,push');
+    Route::delete('/push/subscriptions', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:20,1,push');
+    Route::get('/notifications/messages/{message}', [PushSubscriptionController::class, 'open'])->whereNumber('message');
 });
 
 require __DIR__.'/settings.php';
