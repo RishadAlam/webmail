@@ -52,10 +52,19 @@ void createInertiaApp({
 // This will set light / dark mode on load...
 initializeTheme();
 
-if ('serviceWorker' in navigator)
+if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         void navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        const url: unknown =
+            event.data?.type === 'webmail-open' ? event.data.url : null;
+        if (typeof url === 'string' && /^\/(?!\/)/.test(url))
+            void import('@inertiajs/react').then(({ router }) =>
+                router.visit(url),
+            );
+    });
+}
 // A restored bfcache document stays covered until its session identity is revalidated.
 // No reload occurs over an in-memory draft when the same session is still valid.
 let documentUser: number | null = null;

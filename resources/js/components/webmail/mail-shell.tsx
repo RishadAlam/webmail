@@ -42,6 +42,7 @@ import {
 } from '@/lib/mail';
 import { useMailPreferences } from '@/lib/mail-preferences';
 import { mailThemes } from '@/lib/mail-themes';
+import { forgetPushDevice } from '@/lib/web-push';
 
 export type MailShellData = {
     mailbox: Mailbox | null;
@@ -344,8 +345,9 @@ export function AccountSheet({
         ).accounts ?? []
     ).filter((item) => item.id !== user.id);
     const leaveAccount = (url: string) => {
-        void compose.close().then((ok) => {
+        void compose.close().then(async (ok) => {
             if (!ok) return;
+            if (url === '/logout') await forgetPushDevice().catch(() => {});
             router.clearHistory();
             router.post(
                 url,

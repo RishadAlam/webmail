@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PushSubscription;
 use App\Models\RememberedAccount;
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
@@ -51,11 +52,13 @@ class SignedInAccounts
         unset($accounts[$id]);
         $this->session->put(self::KEY, $accounts);
         $this->onDevice()->where('user_id', $id)->delete();
+        $this->pushOnDevice()->where('user_id', $id)->delete();
     }
 
     public function forgetDevice(): void
     {
         $this->onDevice()->delete();
+        $this->pushOnDevice()->delete();
         $this->session->forget(self::KEY);
         if ($this->deviceToken() !== null) {
             Cookie::queue(Cookie::forget(self::COOKIE));
@@ -141,7 +144,15 @@ class SignedInAccounts
             && $this->secondFactorHolds($user, $entry['mfa'] ? ($entry['mfa_epoch'] ?? null) : null);
     }
 
-    private function deviceRowValid(User $user, RememberedAccount $row): bool
+    /** The hash of this browser's device token, when the account stays signed in here. */
+    public function rememberedDeviceHash(User $user): ?string
+    {
+        $row = $this->deviceRow($user->id);
+
+        return $row !== null && $this->deviceRowValid($user, $row) ? $row->device_hash : null;
+    }
+
+    public function deviceRowValid(User $user, RememberedAccount $row): bool
     {
         return $user->active && $row->expires_at->isFuture() && hash_equals($row->password_fingerprint, $this->fingerprint($user))
             && $row->auth_version === (int) $user->auth_version
@@ -164,6 +175,14 @@ class SignedInAccounts
     private function deviceRow(int $id): ?RememberedAccount
     {
         return $this->deviceToken() === null ? null : $this->onDevice()->where('user_id', $id)->first();
+    }
+
+    /** @return Builder<PushSubscription> */
+    private function pushOnDevice(): Builder
+    {
+        $token = $this->deviceToken();
+
+        return PushSubscription::where('device_hash', $token === null ? '' : hash('sha256', $token));
     }
 
     /** @return Builder<RememberedAccount> */

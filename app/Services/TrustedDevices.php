@@ -63,7 +63,7 @@ class TrustedDevices
         return is_string($token) && preg_match('/\A[a-f0-9]{64}\z/D', $token) === 1 ? $token : null;
     }
 
-    private function label(string $agent): string
+    public function label(string $agent): string
     {
         $browser = match (true) {
             str_contains($agent, 'Edg/') => 'Edge',

@@ -1,4 +1,4 @@
-/* Public assets only. Never store requests by URL pattern or navigation response. */
+/* Public assets only. Never store requests by URL pattern or navigation response; push data is shown, never cached. */
 const CACHE = 'webmail-public-v4';
 const PUBLIC = [
     '/offline.html',
@@ -47,4 +47,55 @@ self.addEventListener('fetch', (event) => {
             fetch(request).catch(() => caches.match('/offline.html')),
         );
 });
-// No skipWaiting, background sync, push, private cache, or forced reload.
+self.addEventListener('push', (event) => {
+    let data = {};
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch {
+        data = {};
+    }
+    const url =
+        typeof data.url === 'string' &&
+        /^\/(mail|notifications\/messages\/\d+)(\/|$)/.test(data.url)
+            ? data.url
+            : '/mail';
+    event.waitUntil(
+        self.registration.showNotification(
+            typeof data.title === 'string' && data.title
+                ? data.title
+                : 'WebMail',
+            {
+                body: typeof data.body === 'string' ? data.body : 'New mail',
+                tag:
+                    typeof data.tag === 'string'
+                        ? data.tag
+                        : 'webmail-new-mail',
+                icon: '/icon-192.png?v=3',
+                data: { url },
+            },
+        ),
+    );
+});
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = new URL(
+        event.notification.data?.url ?? '/mail',
+        self.location.origin,
+    );
+    if (url.origin !== self.location.origin) return;
+    event.waitUntil(
+        self.clients
+            .matchAll({ type: 'window', includeUncontrolled: true })
+            .then((windows) => {
+                const open = windows.find(
+                    (client) =>
+                        new URL(client.url).origin === self.location.origin,
+                );
+                // Opening in a new window or by message keeps any unsent draft in the existing one.
+                if (!open) return self.clients.openWindow(url.pathname);
+                open.postMessage({ type: 'webmail-open', url: url.pathname });
+                return open.focus();
+            }),
+    );
+});
+// No skipWaiting, background sync, private cache, or forced reload.

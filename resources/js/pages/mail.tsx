@@ -69,6 +69,7 @@ import { SearchOptions } from '@/components/webmail/search-options';
 import { adaptEmailToDark } from '@/lib/email-dark';
 import { useMailNavigation } from '@/lib/mail-navigation';
 import { useMailPreferences } from '@/lib/mail-preferences';
+import { pushLinked, refreshPush } from '@/lib/web-push';
 import {
     AccountSheet,
     MailSidebar,
@@ -240,6 +241,9 @@ export default function MailPage(props: MailProps) {
             });
         return () => channel.close();
     }, []);
+    useEffect(() => {
+        void refreshPush(user.id).catch(() => {});
+    }, [user.id]);
     const lastSync = useRef(0);
     const syncMail = async (mode: 'manual' | 'auto') => {
         if (mode === 'manual') setBusy(true);
@@ -256,6 +260,7 @@ export default function MailPage(props: MailProps) {
                 mode === 'auto' &&
                 result.imported > 0 &&
                 prefs.desktop_notifications &&
+                !pushLinked(user.id) &&
                 !document.hasFocus() &&
                 typeof Notification !== 'undefined' &&
                 Notification.permission === 'granted'
