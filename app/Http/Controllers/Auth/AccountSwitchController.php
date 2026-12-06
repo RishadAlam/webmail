@@ -7,6 +7,7 @@ use App\Services\SignedInAccounts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 
 class AccountSwitchController extends Controller
 {
@@ -22,7 +23,12 @@ class AccountSwitchController extends Controller
             } else {
                 $request->session()->forget('webmail.mfa_user');
             }
-            Auth::guard('web')->login($user);
+            $guard = Auth::guard('web');
+            $stay = $accounts->staysSignedIn($user);
+            $guard->login($user, $stay);
+            if (! $stay) {
+                Cookie::queue(Cookie::forget($guard->getRecallerName()));
+            }
             $request->session()->forget(['auth.password_confirmed_at', 'url.intended']);
             $request->session()->regenerate();
             $request->session()->put('password_hash_web', $user->getAuthPassword());
@@ -34,7 +40,7 @@ class AccountSwitchController extends Controller
     public function add(Request $request): RedirectResponse
     {
         if ($request->user()) {
-            Auth::guard('web')->logout();
+            Auth::guard('web')->logoutCurrentDevice();
             $request->session()->forget(['webmail.mfa_user', 'password_hash_web', 'url.intended', 'auth.password_confirmed_at']);
             $request->session()->regenerateToken();
         }
@@ -46,7 +52,7 @@ class AccountSwitchController extends Controller
     {
         $accounts->forget($account);
         if ($request->user()?->id === $account) {
-            Auth::guard('web')->logout();
+            Auth::guard('web')->logoutCurrentDevice();
             $request->session()->forget(['webmail.mfa_user', 'password_hash_web', 'auth.password_confirmed_at']);
             $request->session()->regenerateToken();
         }
