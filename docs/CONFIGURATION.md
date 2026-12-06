@@ -263,7 +263,7 @@ Do not rerun the schema against an existing spool. Fresh schemas already contain
 ./node_modules/.bin/wrangler deploy --config worker/wrangler.jsonc
 ```
 
-The Worker’s `SYNC_TIMEOUT_SECONDS=120` bounds a real backlog wake. The 15-minute trigger acts on pending work; it is not an artificial keep-alive. `ACK_RETENTION_SECONDS=86400` retains acknowledged payloads for one day; unimported accepted payloads are not purged by that retention setting. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+The Worker’s `SYNC_TIMEOUT_SECONDS=120` bounds a real backlog wake. After storing each message the Worker also wakes WebMail at once (at most every 15 seconds), so new mail and its notification arrive within seconds. The 15-minute trigger acts on pending work as the fallback; neither is an artificial keep-alive. `ACK_RETENTION_SECONDS=86400` retains acknowledged payloads for one day; unimported accepted payloads are not purged by that retention setting. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 5. Leave existing incoming mail routing in place. Complete Email setup and add users and mailboxes below; WebMail publishes their addresses automatically. A new Worker has an empty recipient directory and rejects unknown recipients. Do not activate incoming routing until the intended addresses are synchronized.
 6. After that confirmation, complete “Activate incoming routing” below. Keep the existing receiving service available through the cutover and controlled delivery checks.

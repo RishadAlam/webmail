@@ -1112,3 +1112,95 @@ void test('acknowledged MIME, its recovery window and budget survive restart and
         await rm(directory, { recursive: true, force: true });
     }
 });
+
+async function receiveWithWake(to = 'mira@webmail.test') {
+    const pending: Promise<unknown>[] = [];
+    const raw = 'From: a@example.net\r\nSubject: Test\r\n\r\nFictional mail';
+    let rejected: string | undefined;
+    await receive(
+        {
+            from: 'a@example.net',
+            to,
+            rawSize: new TextEncoder().encode(raw).length,
+            raw: new Blob([raw]).stream(),
+            setReject: (reason: string) => {
+                rejected = reason;
+            },
+        } as any,
+        env,
+        { waitUntil: (work: Promise<unknown>) => pending.push(work) } as any,
+    );
+    await Promise.all(pending);
+    return rejected;
+}
+
+void test('stored mail wakes the app once per burst with a signed sync request', async (t) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    t.mock.method(
+        globalThis,
+        'fetch',
+        async (url: string, init: RequestInit) => {
+            calls.push({ url, init });
+            return new Response('{}');
+        },
+    );
+
+    assert.equal(await receiveWithWake(), undefined);
+    assert.equal(await receiveWithWake(), undefined);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://webmail.example/internal/sync');
+    const headers = calls[0].init.headers as Record<string, string>;
+    assert.equal(
+        headers['X-Webmail-Signature'],
+        await signature(
+            env.INGRESS_SECRET,
+            `${headers['X-Webmail-Time']}\n${headers['X-Webmail-Nonce']}\nPOST\n/internal/sync\n{}`,
+        ),
+    );
+    assert.equal(
+        (
+            await env.DB.prepare(
+                "SELECT COUNT(*) AS n FROM spool WHERE state = 'pending'",
+            ).first()
+        ).n,
+        2,
+    );
+    const cron = await env.DB.prepare(
+        'SELECT * FROM wake_state WHERE id = 1',
+    ).first();
+    assert.deepEqual([cron.next_at, cron.failures], [0, 0]);
+
+    await env.DB.prepare(
+        'UPDATE wake_state SET next_at = 0 WHERE id = 2',
+    ).run();
+    await receiveWithWake();
+    assert.equal(calls.length, 2);
+});
+
+void test('rejected mail and a backed-off app host do not trigger a wake', async (t) => {
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async () => {
+        calls++;
+        return new Response('{}');
+    });
+
+    assert.ok(await receiveWithWake('unknown@webmail.test'));
+    assert.equal(calls, 0);
+
+    await env.DB.prepare(
+        'UPDATE wake_state SET next_at = ?, failures = 2 WHERE id = 1',
+    )
+        .bind(Math.floor(Date.now() / 1000) + 3600)
+        .run();
+    assert.equal(await receiveWithWake(), undefined);
+    assert.equal(calls, 0);
+    assert.equal(
+        (
+            await env.DB.prepare(
+                "SELECT COUNT(*) AS n FROM spool WHERE state = 'pending'",
+            ).first()
+        ).n,
+        1,
+    );
+});

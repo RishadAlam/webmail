@@ -4,6 +4,11 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## New mail arrives in seconds — December 6, 2026
+
+- **What:** after the Worker durably stores a message it wakes WebMail's `/internal/sync` right away (signed like the cron wake), at most once every 15 seconds per burst, so mail and its push notification arrive within seconds instead of up to 15 minutes. The debounce uses row 2 of the existing `wake_state` table, so D1 needs no migration. A wake is skipped while the cron is backing off after app-host failures; the 15-minute cron stays the fallback. `/internal/sync` now allows 10 requests a minute (was 4) so a mail wake and the cron cannot push each other into backoff; it still requires the HMAC signature and a fresh nonce.
+- **Checks:** `npm run test:worker` 31/31, including 2 new wake tests (the first fails when the wake is removed). `npm run check` and `npm run types:worker` pass. Production verification is listed in the pull request.
+
 ## Several mail domains — December 6, 2026
 
 - **What changed:** `MAIL_DOMAIN` stays the main domain. Owners and administrators with session 2-Step can add and remove more domains in **Administration → Domains** (`domains` table, audited as `domain.added` / `domain.removed`). WebMail sets no limit on how many; provider plans such as Resend's may. Production refuses local, example and reserved names, the same rule as `MAIL_DOMAIN`. A domain still used by a person, mailbox or address cannot be removed.
