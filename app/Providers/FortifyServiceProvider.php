@@ -12,6 +12,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\PrivateLoginResponse;
 use App\Services\SignedInAccounts;
 use App\Services\TrustedDevices;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
@@ -56,9 +57,10 @@ class FortifyServiceProvider extends ServiceProvider
                 if (request()->boolean('trust_device')) {
                     app(TrustedDevices::class)->trust(request(), $event->user);
                 }
-                app(SignedInAccounts::class)->remember($event->user);
+                app(SignedInAccounts::class)->remember($event->user, (bool) request()->session()->get('login.remember', false));
             }
         });
+        Event::listen(Logout::class, fn () => app(SignedInAccounts::class)->forgetDevice());
         Event::listen(TwoFactorAuthenticationDisabled::class, fn ($event) => app(TrustedDevices::class)->forget($event->user));
         Fortify::authenticateThrough(fn () => array_filter([
             config('fortify.limiters.login') ? null : EnsureLoginIsNotThrottled::class,
