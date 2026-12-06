@@ -87,4 +87,4 @@ require __DIR__.'/mail-settings.php';
 require __DIR__.'/attachments.php';
 require __DIR__.'/import-incidents.php';
 
-Route::post('/internal/sync', InternalSyncController::class)->middleware('throttle:4,1,internal-sync');
+Route::post('/internal/sync', InternalSyncController::class)->middleware('throttle:10,1,internal-sync');

@@ -96,6 +96,7 @@ async function store(
 export async function receive(
     message: ForwardableEmailMessage,
     env: Env,
+    ctx?: ExecutionContext,
 ): Promise<void> {
     const recipient = message.to.toLowerCase();
     try {
@@ -121,6 +122,7 @@ export async function receive(
             recipient,
             message.from,
         );
+        ctx?.waitUntil(wakeForMail(env).catch(() => {}));
     } catch {
         // No success is returned before durable storage. Cloudflare setReject is permanent.
         message.setReject(
@@ -425,6 +427,60 @@ async function webhook(
     await store(env, id, 'event', data);
     return json({ stored: true });
 }
+/** Seconds between mail-triggered wakes; a burst of messages shares one import pass. */
+const MAIL_WAKE_GAP = 15;
+
+async function requestSync(env: Env, timeoutMs: number): Promise<boolean> {
+    const timestamp = String(now()),
+        nonce = crypto.randomUUID(),
+        body = '{}',
+        path = '/internal/sync';
+    try {
+        const response = await fetch(env.APP_URL + path, {
+            method: 'POST',
+            body,
+            signal: AbortSignal.timeout(timeoutMs),
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Webmail-Time': timestamp,
+                'X-Webmail-Nonce': nonce,
+                'X-Webmail-Signature': await signature(
+                    env.INGRESS_SECRET,
+                    `${timestamp}\n${nonce}\nPOST\n${path}\n${body}`,
+                ),
+            },
+        });
+        await response.body?.cancel();
+        return response.ok;
+    } catch {
+        /* A sleeping host is not evidence of completed import. */
+        return false;
+    }
+}
+
+/**
+ * Wakes the app right after a message is durably spooled, so new mail and its notification
+ * arrive in seconds. Row 2 of wake_state debounces bursts; the 15-minute cron (row 1) stays the fallback.
+ */
+async function wakeForMail(env: Env): Promise<void> {
+    if (!env.APP_URL?.startsWith('https://')) return;
+    const cron = await env.DB.prepare(
+        'SELECT next_at, failures FROM wake_state WHERE id = 1',
+    ).first<{ next_at: number; failures: number }>();
+    if (cron && cron.failures > 0 && cron.next_at > now()) return;
+    await env.DB.prepare(
+        'INSERT OR IGNORE INTO wake_state(id, next_at, failures) VALUES (2, 0, 0)',
+    ).run();
+    const claim = await env.DB.prepare(
+        'UPDATE wake_state SET next_at = ? WHERE id = 2 AND next_at <= ?',
+    )
+        .bind(now() + MAIL_WAKE_GAP, now())
+        .run();
+    if (claim.meta.changes !== 1) return;
+    // waitUntil work in an email handler ends about 30 seconds after it returns.
+    await requestSync(env, 25_000);
+}
+
 export default {
     email: receive,
     async fetch(request: Request, env: Env): Promise<Response> {
@@ -517,36 +573,12 @@ export default {
             'SELECT next_at, failures FROM wake_state WHERE id = 1',
         ).first<{ next_at: number; failures: number }>();
         if (!state || state.next_at > now()) return;
-        const timestamp = String(now()),
-            nonce = crypto.randomUUID(),
-            body = '{}',
-            path = '/internal/sync';
-        let ok = false;
-        try {
-            const response = await fetch(env.APP_URL + path, {
-                method: 'POST',
-                body,
-                // A slow or busy PHP host can take about a minute to answer. This bounded wait is
-                // below the Cron wall-time limit and happens only for durable work.
-                signal: AbortSignal.timeout(
-                    boundedSeconds(env.SYNC_TIMEOUT_SECONDS, 120, 60, 180) *
-                        1000,
-                ),
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Webmail-Time': timestamp,
-                    'X-Webmail-Nonce': nonce,
-                    'X-Webmail-Signature': await signature(
-                        env.INGRESS_SECRET,
-                        `${timestamp}\n${nonce}\nPOST\n${path}\n${body}`,
-                    ),
-                },
-            });
-            ok = response.ok;
-            await response.body?.cancel();
-        } catch {
-            /* A sleeping host is not evidence of completed import. */
-        }
+        // A slow or busy PHP host can take about a minute to answer. This bounded wait is
+        // below the Cron wall-time limit and happens only for durable work.
+        const ok = await requestSync(
+            env,
+            boundedSeconds(env.SYNC_TIMEOUT_SECONDS, 120, 60, 180) * 1000,
+        );
         const failures = ok ? 0 : Math.min(state.failures + 1, 6);
         await env.DB.prepare(
             'UPDATE wake_state SET next_at = ?, failures = ? WHERE id = 1',
