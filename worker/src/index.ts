@@ -3,7 +3,6 @@ export interface Env {
     INGRESS_SECRET: string;
     RESEND_WEBHOOK_SECRET: string;
     APP_URL: string;
-    MAIL_DOMAIN: string;
     SYNC_TIMEOUT_SECONDS?: string;
     ACK_RETENTION_SECONDS?: string;
 }
@@ -229,16 +228,11 @@ async function replayRetained(payload: unknown, env: Env): Promise<Response> {
 type DirectoryRecipient = { address: string; active: boolean };
 type DirectoryState = { revision: number; checksum: string; count: number };
 
+// WebMail serves every domain an administrator adds, so the signed directory names them.
+const DOMAIN =
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
 async function replaceDirectory(payload: unknown, env: Env): Promise<Response> {
-    const domain = env.MAIL_DOMAIN?.toLowerCase();
-    if (
-        !domain ||
-        domain.length > 253 ||
-        !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
-            domain,
-        )
-    )
-        return json({ error: 'The receiving domain is not configured' }, 503);
     if (!payload || typeof payload !== 'object')
         return json({ error: 'Invalid recipient directory' }, 422);
     const snapshot = payload as Record<string, unknown>;
@@ -262,12 +256,13 @@ async function replaceDirectory(payload: unknown, env: Env): Promise<Response> {
             entry.address.length > 254 ||
             !/^[a-z0-9][a-z0-9._-]{0,63}@/.test(entry.address) ||
             entry.address.split('@').length !== 2 ||
-            entry.address.split('@')[1] !== domain ||
+            entry.address.split('@')[1].length > 253 ||
+            !DOMAIN.test(entry.address.split('@')[1]) ||
             seen.has(entry.address)
         )
             return json(
                 {
-                    error: 'Only explicit addresses on the configured receiving domain are allowed',
+                    error: 'Only explicit addresses on valid receiving domains are allowed',
                 },
                 422,
             );

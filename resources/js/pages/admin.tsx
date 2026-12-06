@@ -8,6 +8,7 @@ import {
     CircleCheck,
     CircleDashed,
     Copy,
+    Globe,
     HardDrive,
     House,
     Inbox,
@@ -24,6 +25,11 @@ import {
     type ImportIncidentSummary,
 } from '@/components/webmail/admin-import-incidents';
 import {
+    DomainsSection,
+    type DomainState,
+} from '@/components/webmail/admin-domains';
+import {
+    DomainSuffix,
     ProviderConnections,
     type AdminAddress,
     type AdminLimits,
@@ -61,6 +67,7 @@ type Delivery = {
 };
 type Setup = {
     domain: string;
+    domains: DomainState[];
     receiving: boolean;
     sending_key: boolean;
     sending_enabled: boolean;
@@ -90,6 +97,7 @@ const sections = [
     { key: 'Overview', label: 'Home', icon: House },
     { key: 'Users', label: 'Users', icon: Users },
     { key: 'Shared', label: 'Shared mailboxes', icon: Inbox },
+    { key: 'Domains', label: 'Domains', icon: Globe },
     { key: 'Connections', label: 'Email setup', icon: Plug },
     { key: 'Delivery', label: 'Mail activity', icon: Activity },
     { key: 'Usage', label: 'Storage & limits', icon: HardDrive },
@@ -145,6 +153,8 @@ const auditText: Record<string, string> = {
     'connection.updated': 'Changed email setup',
     'connection.cleared': 'Removed an email setup value',
     'connection.checked': 'Checked a connection',
+    'domain.added': 'Added a domain',
+    'domain.removed': 'Removed a domain',
     'message.exported': 'Downloaded an original message',
     'messages.permanently_deleted': 'Emptied the trash',
 };
@@ -252,6 +262,13 @@ export default function Admin(props: Props) {
                             actor={actor.id}
                         />
                     )}
+                    {section === 'Domains' && (
+                        <DomainsSection
+                            domains={props.setup.domains}
+                            simulation={props.simulation}
+                            checksHref={sectionHref('Connections')}
+                        />
+                    )}
                     {section === 'Connections' && (
                         <ProviderConnections owner={actor.role === 'owner'} />
                     )}
@@ -329,7 +346,7 @@ export default function Admin(props: Props) {
             </Sheet>
             {create && (
                 <AddPerson
-                    domain={props.limits.domain}
+                    domains={props.limits.domains}
                     onClose={() => setCreate(false)}
                     onCreated={(text) => setMessage(text)}
                 />
@@ -383,7 +400,7 @@ function Home(props: Props & { onAddPerson: () => void }) {
                       ? 'Some addresses aren’t active on the receiving service yet.'
                       : simulation
                         ? 'Practice mode: only fictional mail appears.'
-                        : `Working for ${directory.count} ${directory.count === 1 ? 'address' : 'addresses'} at @${setup.domain}.`,
+                        : `Working for ${directory.count} ${directory.count === 1 ? 'address' : 'addresses'} ${setup.domains.length > 1 ? `on ${setup.domains.length} domains` : `at @${setup.domain}`}.`,
             action:
                 !simulation && !setup.receiving
                     ? {
@@ -729,16 +746,17 @@ function SecurityLog({
 }
 
 function AddPerson({
-    domain,
+    domains,
     onClose,
     onCreated,
 }: {
-    domain: string;
+    domains: string[];
     onClose: () => void;
     onCreated: (message: string) => void;
 }) {
     const [name, setName] = useState('');
     const [address, setAddress] = useState('');
+    const [domain, setDomain] = useState(domains[0] ?? '');
     const [password, setPassword] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -789,7 +807,7 @@ function AddPerson({
                             const result = await api<{ message: string }>(
                                 '/admin/people',
                                 'POST',
-                                { name, address, password },
+                                { name, address, domain, password },
                             );
                             setCreated(result.message);
                             onCreated(`${name} was added.`);
@@ -820,13 +838,18 @@ function AddPerson({
                                     setAddress(event.target.value.toLowerCase())
                                 }
                                 required
-                                pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                                pattern="[a-z0-9][a-z0-9._\-]{0,63}"
                                 maxLength={64}
                                 autoComplete="off"
                                 placeholder="sam"
                                 aria-describedby="new-person-domain"
                             />
-                            <span id="new-person-domain">@{domain}</span>
+                            <DomainSuffix
+                                id="new-person-domain"
+                                domains={domains}
+                                value={domain}
+                                onChange={setDomain}
+                            />
                         </span>
                     </label>
                     <label>

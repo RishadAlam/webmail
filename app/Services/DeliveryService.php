@@ -87,7 +87,7 @@ class DeliveryService
             $intent = SendIntent::create(['id' => $intentId, 'draft_id' => $draft->id, 'user_id' => $user->id, 'mailbox_id' => $box->id, 'payload' => $payload, 'recipients' => count($recipients), 'status' => 'queued']);
             DB::table('quota_ledger')->insert(['intent_id' => $intent->id, 'recipients' => count($recipients), 'created_at' => now()]);
             $box->increment('used_bytes', $growth);
-            Message::create(['send_intent_id' => $intent->id, 'mailbox_id' => $box->id, 'thread_id' => $draft->thread_id ?? (string) Str::uuid(), 'message_id' => '<'.$intent->id.'@'.config('webmail.domain').'>',
+            Message::create(['send_intent_id' => $intent->id, 'mailbox_id' => $box->id, 'thread_id' => $draft->thread_id ?? (string) Str::uuid(), 'message_id' => '<'.$intent->id.'@'.DraftMime::messageIdDomain($draft->from_email).'>',
                 'from_name' => $user->name, 'from_email' => $draft->from_email, 'to' => $draft->to, 'cc' => $draft->cc, 'subject' => $draft->subject,
                 'body_text' => $text, 'body_html' => $html, 'raw_mime' => $raw, 'folder' => 'sent', 'is_read' => true, 'has_attachments' => $attachments !== [], 'delivery_status' => 'queued', 'logical_bytes' => $bytes]);
             $draft->update(['status' => 'queued', 'logical_bytes' => $draft->logical_bytes + $evidenceBytes]);

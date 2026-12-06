@@ -51,4 +51,27 @@ class ResendProvider implements OutboundMailProvider, UsageProvider
 
         return $data;
     }
+
+    /**
+     * Read-only: the verification status Resend reports for the account's domains (first 100).
+     *
+     * @return array{statuses: array<string, string>, complete: bool}
+     */
+    public function domains(string $managementKey): array
+    {
+        $response = Http::withToken($managementKey)->acceptJson()->timeout(10)->withoutRedirecting()->get('https://api.resend.com/domains', ['limit' => 100]);
+        $rows = $response->json('data');
+        if (! $response->successful() || ! is_array($rows)) {
+            throw new \RuntimeException('Domains unavailable (HTTP '.$response->status().').');
+        }
+        $statuses = [];
+        foreach ($rows as $row) {
+            if (is_array($row) && is_string($row['name'] ?? null) && is_string($row['status'] ?? null)
+                && preg_match('/^[a-z_]{1,40}$/D', $row['status']) === 1) {
+                $statuses[strtolower($row['name'])] = $row['status'];
+            }
+        }
+
+        return ['statuses' => $statuses, 'complete' => $response->json('has_more') !== true];
+    }
 }

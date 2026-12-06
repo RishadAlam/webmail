@@ -16,7 +16,7 @@ Mock mode returns `simulated`, leaves `last_synced_at` null, and marks matching 
 
 ## Worker configuration and protocol
 
-The Worker requires `MAIL_DOMAIN` in addition to its existing secrets/bindings. It must match the application's `MAIL_DOMAIN` (`webmail.domain`). The receiving domain comes only from the Worker environment; request fields cannot change it. Laravel needs no new configuration keys.
+The Worker has no domain setting. Laravel builds the directory from its configured domains (`MAIL_DOMAIN` plus the domains added in Administration → Domains) and refuses to publish an address on any other domain. The Worker accepts any syntactically valid domain in an HMAC-signed directory and still rejects mail for addresses that are not in it. A Worker deployed before this change still enforces its old `MAIL_DOMAIN` and rejects a directory with addresses on another domain.
 
 For a new D1 database, `worker/schema.sql` includes the directory metadata table. For an existing database, review and apply `worker/migrations/0001_recipient_directory_state.sql` before deploying the endpoint. This migration only adds metadata; it does not modify recipients or accepted spool items. No migration or deployment against an external account has been executed by these tests.
 

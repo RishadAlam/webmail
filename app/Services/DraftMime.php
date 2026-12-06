@@ -10,6 +10,14 @@ class DraftMime
 {
     public function __construct(private SafeMail $safe) {}
 
+    /** Message-IDs use the sender's own domain, so mail from an added domain does not name the primary one. */
+    public static function messageIdDomain(?string $from): string
+    {
+        $domain = strtolower(substr((string) strrchr((string) $from, '@'), 1));
+
+        return app(MailDomains::class)->owns($domain) ? $domain : app(MailDomains::class)->primary();
+    }
+
     /** @return array{raw: string, html: string, text: string, attachments: list<array{filename: string, content: string}>} */
     public function render(Draft $draft, string $intentId = '00000000-0000-0000-0000-000000000000'): array
     {
@@ -19,7 +27,7 @@ class DraftMime
         // is used only for the encoded-size check; sending validates real recipients.
         $mime = (new Email)->from($draft->from_email)->to(...($draft->to ?: ['draft@example.invalid']))
             ->subject($draft->subject)->text($text)->html($html);
-        $mime->getHeaders()->addIdHeader('Message-ID', $intentId.'@'.config('webmail.domain'));
+        $mime->getHeaders()->addIdHeader('Message-ID', $intentId.'@'.self::messageIdDomain($draft->from_email));
         if ($draft->cc) {
             $mime->cc(...$draft->cc);
         }

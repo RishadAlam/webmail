@@ -10,23 +10,25 @@ use Illuminate\Support\Str;
 
 class AdminMailboxes
 {
-    /** @return array{domain:string, max_users:int, max_mailboxes:int, max_addresses:int, min_mailbox_bytes:int, max_mailbox_bytes:int} */
+    public function __construct(private MailDomains $domains) {}
+
+    /** @return array{domain:string, domains:list<string>, max_users:int, max_mailboxes:int, max_addresses:int, min_mailbox_bytes:int, max_mailbox_bytes:int} */
     public function limits(): array
     {
         return [
-            'domain' => (string) config('webmail.domain'), 'max_users' => 5, 'max_mailboxes' => 10,
+            'domain' => $this->domains->primary(), 'domains' => $this->domains->all(), 'max_users' => 5, 'max_mailboxes' => 10,
             'max_addresses' => 100, 'min_mailbox_bytes' => 1048576,
             'max_mailbox_bytes' => min(26214400, (int) config('webmail.mailbox_bytes')),
         ];
     }
 
-    /** @param array{name:string, address:string, password:string} $data */
+    /** @param array{name:string, address:string, password:string, domain?:string|null} $data */
     public function createMember(User $actor, array $data): void
     {
         DB::transaction(function () use ($actor, $data) {
             $this->lock();
             abort_if(User::count() >= $this->limits()['max_users'], 422, 'This pilot supports five users. No provider upgrade will be requested.');
-            $email = $this->availableAddress($data['address']);
+            $email = $this->availableAddress($data['address'], $data['domain'] ?? null);
             $this->mailboxCapacity();
             $quota = $this->limits()['max_mailbox_bytes'];
             $this->validateQuota($quota);
@@ -38,19 +40,19 @@ class AdminMailboxes
         }, 3);
     }
 
-    /** @param array{name:string, address:string, user_id:int, can_send:bool, quota_bytes:int} $data */
+    /** @param array{name:string, address:string, user_id:int, can_send:bool, quota_bytes:int, domain?:string|null} $data */
     public function createMailbox(User $actor, array $data): Mailbox
     {
         return DB::transaction(function () use ($actor, $data) {
             $this->lock();
             $member = User::whereKey($data['user_id'])->lockForUpdate()->firstOrFail();
-            $own = $member->id === $actor->id && $this->ownAddress($actor, $data['address']);
+            $own = $member->id === $actor->id && $this->ownAddress($actor, $data['address'], $data['domain'] ?? null);
             if (! $own) {
                 $this->manageableMember($actor, $member);
             }
             abort_unless($member->active, 422, 'Choose an active member for the new mailbox.');
             abort_if($own && $member->mailboxes()->exists(), 422, 'You already belong to a mailbox.');
-            $email = $this->availableAddress($data['address'], $own ? $actor->email : null);
+            $email = $this->availableAddress($data['address'], $data['domain'] ?? null, $own ? $actor->email : null);
             $this->mailboxCapacity();
             $this->validateQuota($data['quota_bytes']);
             $box = Mailbox::create(['name' => $data['name'], 'email' => $email, 'quota_bytes' => $data['quota_bytes']]);
@@ -73,12 +75,12 @@ class AdminMailboxes
         }, 3);
     }
 
-    public function addAlias(User $actor, Mailbox $mailbox, string $localPart): Address
+    public function addAlias(User $actor, Mailbox $mailbox, string $localPart, ?string $domain = null): Address
     {
-        return DB::transaction(function () use ($actor, $mailbox, $localPart) {
+        return DB::transaction(function () use ($actor, $mailbox, $localPart, $domain) {
             $this->lock();
             $box = Mailbox::whereKey($mailbox->id)->lockForUpdate()->firstOrFail();
-            $email = $this->availableAddress($localPart);
+            $email = $this->availableAddress($localPart, $domain);
             $alias = Address::create(['mailbox_id' => $box->id, 'email' => $email, 'enabled' => true,
                 'active' => $box->users()->where('active', true)->exists(), 'directory_status' => 'pending']);
             $this->audit($actor, 'address.created', (string) $alias->id);
@@ -164,16 +166,16 @@ class AdminMailboxes
         abort_if(Mailbox::count() >= $this->limits()['max_mailboxes'], 422, 'This pilot supports at most ten mailboxes.');
     }
 
-    private function ownAddress(User $actor, string $localPart): bool
+    private function ownAddress(User $actor, string $localPart, ?string $domain): bool
     {
-        return strtolower($actor->email) === strtolower($localPart.'@'.config('webmail.domain'));
+        return strtolower($actor->email) === strtolower($localPart.'@'.($domain ?? $this->domains->primary()));
     }
 
-    private function availableAddress(string $localPart, ?string $ownLogin = null): string
+    private function availableAddress(string $localPart, ?string $domain = null, ?string $ownLogin = null): string
     {
-        $domain = strtolower((string) config('webmail.domain'));
-        abort_unless(strlen($domain) <= 253 && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $domain),
-            503, 'Configure the WebMail receiving domain before adding addresses.');
+        $domain = strtolower(trim($domain ?? $this->domains->primary()));
+        abort_if($this->domains->all() === [], 503, 'Configure the WebMail receiving domain before adding addresses.');
+        abort_unless($this->domains->owns($domain), 422, 'Choose one of the WebMail domains.');
         abort_unless(preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $localPart) === 1, 422, 'Use an explicit local address.');
         $email = $localPart.'@'.$domain;
         abort_if(strlen($email) > 254, 422, 'That address is too long.');

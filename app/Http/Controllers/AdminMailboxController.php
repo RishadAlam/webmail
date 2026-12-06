@@ -19,7 +19,7 @@ class AdminMailboxController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $request->validate([
-            'name' => 'required|string|max:80', 'address' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/D'],
+            'name' => 'required|string|max:80', 'address' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/D'], 'domain' => 'nullable|string|max:253',
             'user_id' => 'required|integer|exists:users,id', 'can_send' => 'required|boolean', 'quota_bytes' => 'required|integer',
         ]);
         $box = $mailboxes->createMailbox($request->user(), $data);
@@ -39,8 +39,8 @@ class AdminMailboxController extends Controller
     public function addAlias(Request $request, Mailbox $mailbox, AdminMailboxes $mailboxes): JsonResponse
     {
         $this->authorizeAdmin($request);
-        $data = $request->validate(['address' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/D']]);
-        $alias = $mailboxes->addAlias($request->user(), $mailbox, $data['address']);
+        $data = $request->validate(['address' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/D'], 'domain' => 'nullable|string|max:253']);
+        $alias = $mailboxes->addAlias($request->user(), $mailbox, $data['address'], $data['domain'] ?? null);
 
         return response()->json(['id' => $alias->id, 'message' => 'Alias added.', 'directory' => $this->publishDirectory()], 201);
     }

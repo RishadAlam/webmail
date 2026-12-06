@@ -247,7 +247,7 @@ The repository supplies `worker/src/index.ts`, `worker/wrangler.jsonc` and `work
 ./node_modules/.bin/wrangler d1 create webmail-ingress --config worker/wrangler.jsonc
 ```
 
-2. Replace `database_id` in `worker/wrangler.jsonc` with the returned UUID. Keep the binding named `DB`. Replace its `APP_URL` with the canonical application HTTPS origin and `MAIL_DOMAIN` with the same domain as Laravel. Initialize **only a new empty database**:
+2. Replace `database_id` in `worker/wrangler.jsonc` with the returned UUID. Keep the binding named `DB`. Replace its `APP_URL` with the canonical application HTTPS origin. The Worker has no domain setting: it accepts the addresses on the recipient directory WebMail sends it, on any of your domains. Initialize **only a new empty database**:
 
 ```sh
 ./node_modules/.bin/wrangler d1 execute webmail-ingress --remote --file worker/schema.sql --config worker/wrangler.jsonc
@@ -306,11 +306,26 @@ For an initial environment-based setup, equivalent keys are `RESEND_SENDING_KEY`
 
 ## Add people and mailboxes
 
-1. In **Administration → Users**, select **Add person**. Enter their name, the part of the address before `@` and a first password (**Generate** makes one). Then use **Copy sign-in details** and share them privately; no invitation email is sent. Each person gets their own mailbox.
+1. In **Administration → Users**, select **Add person**. Enter their name, the part of the address before `@` (and its domain, when you have more than one) and a first password (**Generate** makes one). Then use **Copy sign-in details** and share them privately; no invitation email is sent. Each person gets their own mailbox.
 2. Select a person to change their storage limit, add extra addresses, reset their password, set their recovery email, sign them out everywhere, or suspend them. Being an administrator does not give access to anyone else's mail.
 3. Use **Administration → Shared mailboxes** for addresses such as `support@`. Choose who can read them and who can also send from them.
 4. WebMail updates the receiving service automatically after each change. If that fails, a banner says **Some addresses can't receive mail yet** with an **Update now** button. Suspension blocks sign-in immediately.
 5. Have the member sign in and change the supplied password. Confirm the right mailbox and From addresses appear before using it for real mail.
+
+## Add more domains
+
+`MAIL_DOMAIN` is the main domain. In **Administration → Domains** an owner or administrator can add more, for example a second company name. WebMail sets no limit on the number of domains. Your providers may: check how many domains your Resend plan allows. WebMail only reads Cloudflare and Resend. It never changes their DNS or domain settings, so do these steps for each new domain yourself:
+
+1. Add the domain to the same Cloudflare account as the main one (the Free plan is enough). [Add a site to Cloudflare](https://developers.cloudflare.com/fundamentals/setup/manage-domains/add-site/)
+2. In that zone, turn on Email Routing and route the catch-all address to the WebMail Worker, as in [Activate incoming routing](#activate-incoming-routing). Keep the MX and SPF records Email Routing adds. [Email Routing](https://developers.cloudflare.com/email-routing/get-started/enable-email-routing/)
+3. Edit the Cloudflare domain-check token so it can also read the new zone (**Zone → Zone → Read** and **Zone → DNS → Read**).
+4. In Resend, add the domain and add the DNS records it lists in Cloudflare. Keep one SPF record per hostname: merge Resend's value into the existing record instead of adding a second one. If your sending key is restricted to one domain, create a key that covers the new domain too. [Resend domain verification](https://resend.com/docs/dashboard/domains/introduction)
+5. In **Email setup**, run **Check** for Cloudflare and for the Resend usage key again. **Domains** then shows, per domain, whether Cloudflare can read its DNS and what Resend reports (`verified`, `pending`, `not_started`, `failed` and so on). A status that has not been checked since the domain was added shows as not checked, never as ready.
+6. Add people, shared mailboxes or extra addresses on the domain: each address form has a domain choice once there is more than one domain.
+
+A domain can be removed only when no person, mailbox or address uses it. Removing it does not delete mail.
+
+**Worker update:** Workers deployed before multi-domain support reject addresses outside their old `MAIL_DOMAIN` value. Deploy the current `worker/` code before adding addresses on a second domain, otherwise the **Some addresses can't receive mail yet** banner stays.
 
 ## Activate incoming routing
 

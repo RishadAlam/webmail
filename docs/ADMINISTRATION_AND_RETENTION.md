@@ -10,7 +10,7 @@ Password resets verify the administrator's current password on the server, requi
 
 The product limits are five users, ten mailboxes, and 100 explicit receiving addresses including disabled ones. Individual mailbox allocations range from 1 MiB to at most 25 MiB or a lower configured limit. Their total cannot exceed the configured organization budget or 350 MiB. Reducing an allocation below existing retained message and draft bytes is rejected; no mailbox or message is deleted to make an allocation fit.
 
-Aliases use a local part on the fixed configured `MAIL_DOMAIN`. The request cannot supply a different receiving domain or a catch-all. These are local configuration records, not proof of provider/DNS verification. Domain verification, Worker deployment, and actual receiving remain live-provider gates.
+Addresses use a local part on `MAIL_DOMAIN` or on a domain an administrator added under Domains; WebMail sets no limit on the number of domains. The request cannot supply any other receiving domain or a catch-all. These are local configuration records, not proof of provider/DNS verification. Domain verification, Worker deployment, and actual receiving remain live-provider gates.
 
 `addresses.enabled` is the manual policy; `addresses.active` is effective receiving eligibility. A manually disabled alias remains disabled when accounts are suspended/reinstated or memberships change. Removing the last active member disables effective receiving while retaining the mailbox, messages, and routing policy. Directory changes remain pending until explicit synchronization; a pending edge update can still receive according to the previously confirmed directory. Previously accepted mail stays importable.
 

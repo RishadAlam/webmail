@@ -123,6 +123,16 @@ class ConnectionConfiguration
             $fields[$field] = ['configured' => $value !== null, 'source' => $source];
             $fields[$field][$field === 'worker_url' ? 'value' : 'masked'] = $field === 'worker_url' ? $value : ($value !== null ? 'Configured (hidden)' : null);
         }
+
+        return ['mode' => config('webmail.provider') === 'mock' ? 'mock' : 'live', 'domain' => app(MailDomains::class)->primary(),
+            'domains' => app(MailDomains::class)->all(), 'sending_enabled' => (bool) config('webmail.sending_enabled'), 'fields' => $fields, 'checks' => $this->checks()];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function checks(): array
+    {
+        $record = $this->record();
+        $saved = $record->settings ?? [];
         $checks = [];
         foreach (['resend_management' => 'resend_management_key', 'cloudflare' => 'cloudflare_token'] as $name => $field) {
             $credential = $this->value($field);
@@ -131,8 +141,36 @@ class ConnectionConfiguration
             $checks[$name] = $status === 'unchecked' && $current ? ($record?->checks[$name] ?? ['status' => $status, 'checked_at' => null, 'error' => null]) : ['status' => $status, 'checked_at' => null, 'error' => null];
         }
 
-        return ['mode' => config('webmail.provider') === 'mock' ? 'mock' : 'live', 'domain' => config('webmail.domain'),
-            'sending_enabled' => (bool) config('webmail.sending_enabled'), 'fields' => $fields, 'checks' => $checks];
+        return $checks;
+    }
+
+    /**
+     * What the last read-only checks found for each domain. Anything not confirmed by a current check is
+     * reported as unchecked or unknown, never as working.
+     *
+     * @return array<string, array{cloudflare:string, resend:string}>
+     */
+    public function domainChecks(): array
+    {
+        $checks = $this->checks();
+        $result = [];
+        foreach (app(MailDomains::class)->all() as $domain) {
+            $result[$domain] = ['cloudflare' => $this->domainCheck($checks['cloudflare'], $domain), 'resend' => $this->domainCheck($checks['resend_management'], $domain)];
+        }
+
+        return $result;
+    }
+
+    /** @param array<string, mixed> $check */
+    private function domainCheck(array $check, string $domain): string
+    {
+        $status = (string) ($check['status'] ?? 'unchecked');
+        if (in_array($status, ['mock', 'not_configured', 'unchecked'], true)) {
+            return $status;
+        }
+        $domains = $check['domains'] ?? null;
+
+        return is_array($domains) && is_string($domains[$domain] ?? null) ? $domains[$domain] : 'unknown';
     }
 
     /** @return array{status: string, error: string|null} */
@@ -154,20 +192,20 @@ class ConnectionConfiguration
         try {
             if ($connection === 'resend_management') {
                 app(ResendProvider::class)->usage($credential);
+                $result['domains'] = $this->resendDomains($credential);
             } else {
-                $client = new CloudflareClient($credential);
-                $domain = strtolower((string) config('webmail.domain'));
-                $zone = collect($client->zones())->first(fn ($zone) => is_array($zone) && strtolower($zone['name'] ?? '') === $domain);
-                if (! is_array($zone) || ! is_string($zone['id'] ?? null)) {
-                    throw new \RuntimeException('Configured domain zone not accessible.');
+                $result['domains'] = $this->cloudflareDomains(new CloudflareClient($credential));
+                $failed = array_keys(array_filter($result['domains'], fn ($status) => $status !== 'readable'));
+                if ($failed !== []) {
+                    $result['status'] = 'failed';
+                    $result['error'] = 'Cloudflare zone and DNS read access could not be confirmed for '.implode(', ', $failed).'. Check that each domain is in this Cloudflare account and the token can read it, then retry.';
                 }
-                $client->dns($zone['id']);
             }
         } catch (\Throwable) {
             $result['status'] = 'failed';
             $result['error'] = $connection === 'resend_management'
                 ? 'Resend usage could not be read. Check the full-access management key and retry; a sending-only key cannot verify usage.'
-                : 'Cloudflare zone and DNS read access could not be confirmed for the configured domain. Check token scopes and retry.';
+                : 'Cloudflare zone and DNS read access could not be confirmed for the configured domains. Check token scopes and retry.';
         }
         DB::transaction(function () use ($connection, $field, $credential, $result, $actor) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
@@ -187,11 +225,55 @@ class ConnectionConfiguration
         return ['status' => $result['status'], 'error' => $result['error']];
     }
 
+    /** @return array<string, string> */
+    private function cloudflareDomains(CloudflareClient $client): array
+    {
+        $zones = [];
+        foreach ($client->zones() as $zone) {
+            if (is_array($zone) && is_string($zone['id'] ?? null) && is_string($zone['name'] ?? null)) {
+                $zones[strtolower($zone['name'])] = $zone['id'];
+            }
+        }
+        $result = [];
+        foreach (app(MailDomains::class)->all() as $domain) {
+            if (! isset($zones[$domain])) {
+                $result[$domain] = 'not_found';
+
+                continue;
+            }
+            try {
+                $client->dns($zones[$domain]);
+                $result[$domain] = 'readable';
+            } catch (\Throwable) {
+                $result[$domain] = 'unreadable';
+            }
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, string> Resend's own verification status per domain, or not_found / unknown. */
+    private function resendDomains(string $credential): array
+    {
+        $domains = app(MailDomains::class)->all();
+        try {
+            $list = app(ResendProvider::class)->domains($credential);
+        } catch (\Throwable) {
+            return array_fill_keys($domains, 'unknown');
+        }
+        $result = [];
+        foreach ($domains as $domain) {
+            $result[$domain] = $list['statuses'][$domain] ?? ($list['complete'] ? 'not_found' : 'unknown');
+        }
+
+        return $result;
+    }
+
     private function checkFingerprint(string $connection, string $credential): string
     {
         // Keep this binding encrypted with the settings. An environment key or
         // configured-domain change must not inherit another connection's check.
-        return hash_hmac('sha256', json_encode([$connection, $credential, $connection === 'cloudflare' ? config('webmail.domain') : null], JSON_THROW_ON_ERROR), (string) config('app.key'));
+        return hash_hmac('sha256', json_encode([$connection, $credential, app(MailDomains::class)->all()], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     private function record(): ?ProviderConnection

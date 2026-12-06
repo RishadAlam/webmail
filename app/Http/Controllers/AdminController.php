@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Concerns\AuthorizesAdministration;
 use App\Concerns\PublishesRecipientDirectory;
 use App\Models\Address;
+use App\Models\Domain;
 use App\Models\Mailbox;
 use App\Models\SendIntent;
 use App\Models\User;
 use App\Services\AdminMailboxes;
 use App\Services\ConnectionConfiguration;
 use App\Services\ImportIncidents;
+use App\Services\MailDomains;
 use App\Services\RecipientDirectory;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
@@ -42,7 +44,8 @@ class AdminController extends Controller
             'importIncidents' => app(ImportIncidents::class)->summary(),
             'audits' => DB::table('audit_events')->latest('id')->limit(30)->get(), 'simulation' => config('webmail.provider') === 'mock',
             'setup' => [
-                'domain' => config('webmail.domain'),
+                'domain' => app(MailDomains::class)->primary(),
+                'domains' => $this->domainStatus(),
                 'receiving' => app(ConnectionConfiguration::class)->value('worker_url') !== null && app(ConnectionConfiguration::class)->value('worker_secret') !== null,
                 'sending_key' => app(ConnectionConfiguration::class)->value('resend_key') !== null,
                 'sending_enabled' => (bool) config('webmail.sending_enabled'),
@@ -51,10 +54,24 @@ class AdminController extends Controller
             'returnMailbox' => $request->user()->mailboxes()->first()?->id]);
     }
 
+    /** @return list<array{id:int|null, name:string, primary:bool, addresses:int, cloudflare:string, resend:string}> */
+    private function domainStatus(): array
+    {
+        $domains = app(MailDomains::class);
+        $ids = Domain::pluck('id', 'name');
+        $counts = $domains->addressCounts();
+        $checks = app(ConnectionConfiguration::class)->domainChecks();
+
+        return array_map(fn (string $name) => [
+            'id' => $name === $domains->primary() ? null : ($ids[$name] ?? null), 'name' => $name, 'primary' => $name === $domains->primary(),
+            'addresses' => $counts[$name] ?? 0, 'cloudflare' => $checks[$name]['cloudflare'] ?? 'unknown', 'resend' => $checks[$name]['resend'] ?? 'unknown',
+        ], $domains->all());
+    }
+
     public function createUser(Request $request, AdminMailboxes $administration): mixed
     {
         $this->authorizeAdmin($request);
-        $data = $request->validate(['name' => 'required|string|max:80', 'address' => ['required', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/'], 'password' => ['required', 'string', Password::default()]]);
+        $data = $request->validate(['name' => 'required|string|max:80', 'address' => ['required', 'regex:/^[a-z0-9][a-z0-9._-]{0,63}$/'], 'domain' => 'nullable|string|max:253', 'password' => ['required', 'string', Password::default()]]);
         $administration->createMember($request->user(), $data);
 
         return response()->json(['message' => 'Person added. They can sign in now.', 'directory' => $this->publishDirectory()], 201);
@@ -117,7 +134,7 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         $email = $request->validate(['current_password' => 'required|string|current_password', 'email' => 'nullable|email:rfc|max:254'])['email'] ?? null;
         $email = $email === null ? null : mb_strtolower(trim($email));
-        abort_if($email !== null && str_ends_with($email, '@'.mb_strtolower((string) config('webmail.domain'))), 422, 'Use an address outside WebMail, such as their Gmail.');
+        abort_if($email !== null && app(MailDomains::class)->ownsAddress($email), 422, 'Use an address outside WebMail, such as their Gmail.');
         $administration->recoveryEmail($request->user(), $user, $email);
 
         return response()->json(['ok' => true, 'message' => $email === null ? 'Recovery email removed.' : 'Recovery email saved. They can now reset a forgotten password.']);

@@ -22,7 +22,7 @@ import ManageTwoFactor from '@/components/manage-two-factor';
 type Props = {
     passwordRules: string;
     recoveryEmail: string | null;
-    webmailDomain: string;
+    webmailDomains: string[];
     trustedDevices: TrustedDevice[];
 } /* @chisel-passkeys */ & ManagePasskeysProps /* @end-chisel-passkeys */ /* @chisel-2fa */ &
     ManageTwoFactorProps; /* @end-chisel-2fa */
@@ -135,7 +135,7 @@ export default function Security(props: Props) {
 
             <RecoveryEmail
                 recoveryEmail={props.recoveryEmail}
-                webmailDomain={props.webmailDomain}
+                webmailDomains={props.webmailDomains}
             />
 
             {/* @chisel-2fa */}

@@ -2846,8 +2846,10 @@ progress::-moz-progress-bar {
     padding: 24px 0;
     border-bottom: 1px solid var(--line);
 }
+.admin-subsection h2,
 .admin-subsection h3 {
     font-size: 1rem;
+    margin-top: 0;
     margin-bottom: 12px;
 }
 .admin-subsection > p {
@@ -3350,6 +3352,15 @@ progress::-moz-progress-bar {
     font-size: 0.875rem;
     white-space: nowrap;
 }
+.address-input:has(.domain-select) {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.admin-form .address-input .domain-select {
+    flex-basis: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
+}
 .signin-details {
     padding: 14px 16px;
     border-radius: 8px;
@@ -3372,6 +3383,10 @@ progress::-moz-progress-bar {
     .setup-check > .text-button {
         grid-column: 2;
         justify-self: start;
+    }
+    .setup-check .text-button,
+    .setup-check button.text-button {
+        min-height: 48px;
     }
     .user-row {
         flex-wrap: wrap;

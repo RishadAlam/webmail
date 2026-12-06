@@ -13,7 +13,7 @@ use Throwable;
 
 class RecipientDirectory
 {
-    private const INVALID_DIRECTORY = 'Use at most 100 explicit addresses on the configured WebMail domain.';
+    private const INVALID_DIRECTORY = 'Use at most 100 explicit addresses on the configured WebMail domains.';
 
     private const UNCONFIRMED = 'Recipient directory synchronization was not confirmed. Accepted mail is retained; retry this revision.';
 
@@ -152,15 +152,16 @@ class RecipientDirectory
     /** @return array{checksum:string, recipients:list<array{address:string, active:bool}>, addresses:list<array{id:int, email:string, active:bool}>} */
     private function currentSnapshot(): array
     {
-        $domain = strtolower((string) config('webmail.domain'));
+        $domains = app(MailDomains::class)->all();
         $rows = Address::orderBy('id')->limit(101)->get(['id', 'email', 'active']);
-        if (strlen($domain) > 253 || ! preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $domain) || $rows->count() > 100) {
+        if ($domains === [] || $rows->count() > 100) {
             throw new InvalidArgumentException(self::INVALID_DIRECTORY);
         }
+        $onDomain = '/^[a-z0-9][a-z0-9._-]{0,63}@(?:'.implode('|', array_map(fn ($domain) => preg_quote($domain, '/'), $domains)).')$/D';
         $recipients = [];
         $addresses = [];
         foreach ($rows as $row) {
-            if (strlen($row->email) > 254 || ! preg_match('/^[a-z0-9][a-z0-9._-]{0,63}@'.preg_quote($domain, '/').'$/D', $row->email)) {
+            if (strlen($row->email) > 254 || ! preg_match($onDomain, $row->email)) {
                 throw new InvalidArgumentException(self::INVALID_DIRECTORY);
             }
             $recipients[] = ['address' => $row->email, 'active' => $row->active];
@@ -181,6 +182,6 @@ class RecipientDirectory
     {
         $destination = $this->gateway instanceof RecipientDirectoryGateway ? $this->gateway->directoryTarget() : null;
 
-        return hash('sha256', json_encode([$this->simulated(), $destination, config('webmail.domain')], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$this->simulated(), $destination, app(MailDomains::class)->all()], JSON_THROW_ON_ERROR));
     }
 }

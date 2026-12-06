@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\TrustedDevice;
+use App\Services\MailDomains;
 use App\Services\SignedInAccounts;
 use App\Services\TrustedDevices;
 use Illuminate\Http\RedirectResponse;
@@ -48,7 +49,7 @@ class SecurityController extends Controller
             /* @end-chisel-passkeys */
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'recoveryEmail' => $request->user()->recovery_email_verified_at ? $request->user()->recovery_email : null,
-            'webmailDomain' => config('webmail.domain'),
+            'webmailDomains' => app(MailDomains::class)->all(),
             'trustedDevices' => $request->user()->trustedDevices()->where('expires_at', '>', now())->latest('last_used_at')->get()
                 ->map(fn (TrustedDevice $device) => [
                     'id' => $device->id, 'label' => $device->label, 'current' => app(TrustedDevices::class)->isCurrent($request, $device),
