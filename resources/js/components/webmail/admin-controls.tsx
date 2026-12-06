@@ -338,7 +338,7 @@ export function MailboxEditor({
                                     setAlias(event.target.value.toLowerCase())
                                 }
                                 autoComplete="off"
-                                pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                                pattern="[a-z0-9][a-z0-9._\-]{0,63}"
                                 maxLength={64}
                                 required
                             />
@@ -415,7 +415,7 @@ export function NewMailbox({
                         <input
                             name="address"
                             required
-                            pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                            pattern="[a-z0-9][a-z0-9._\-]{0,63}"
                             maxLength={64}
                             autoComplete="off"
                         />

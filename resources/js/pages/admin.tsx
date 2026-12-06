@@ -838,7 +838,7 @@ function AddPerson({
                                     setAddress(event.target.value.toLowerCase())
                                 }
                                 required
-                                pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                                pattern="[a-z0-9][a-z0-9._\-]{0,63}"
                                 maxLength={64}
                                 autoComplete="off"
                                 placeholder="sam"

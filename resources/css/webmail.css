@@ -3384,6 +3384,10 @@ progress::-moz-progress-bar {
         grid-column: 2;
         justify-self: start;
     }
+    .setup-check .text-button,
+    .setup-check button.text-button {
+        min-height: 48px;
+    }
     .user-row {
         flex-wrap: wrap;
     }

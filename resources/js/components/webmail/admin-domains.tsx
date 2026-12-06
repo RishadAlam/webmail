@@ -165,7 +165,11 @@ export function DomainsSection({
                     </Link>
                 </p>
             )}
-            {message && <p role="status">{message}</p>}
+            {message && (
+                <p role="status" className="notice">
+                    {message}
+                </p>
+            )}
             <section className="admin-subsection">
                 <h2>Add a domain</h2>
                 <form
