@@ -174,11 +174,7 @@ function DesktopNotificationSetting({
             }
             onChange(next);
         } catch (error) {
-            toast.error(
-                next
-                    ? 'Notifications could not be turned on. Check your connection and try again.'
-                    : message(error),
-            );
+            toast.error(message(error));
         } finally {
             setBusy(false);
         }

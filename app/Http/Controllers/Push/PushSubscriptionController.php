@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Mailbox;
 use App\Models\Message;
 use App\Models\PushSubscription;
+use App\Services\SignedInAccounts;
 use App\Services\TrustedDevices;
 use App\Services\WebPushNotifier;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,7 @@ class PushSubscriptionController extends Controller
         return response()->json(['public_key' => $push->publicKey()]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, SignedInAccounts $accounts): JsonResponse
     {
         $data = $request->validate([
             'endpoint' => 'required|string|max:1000',
@@ -32,9 +33,11 @@ class PushSubscriptionController extends Controller
         ]);
         abort_unless(WebPushNotifier::allowedEndpoint($data['endpoint']), 422, 'This browser uses a push service WebMail does not support.');
         $user = $request->user();
+        $device = $accounts->rememberedDeviceHash($user);
+        abort_if($device === null, 422, 'Notifications need "Stay signed in on this device". Sign out, then sign in with it ticked.');
         PushSubscription::updateOrCreate(
             ['user_id' => $user->id, 'endpoint_hash' => hash('sha256', $data['endpoint'])],
-            ['endpoint' => $data['endpoint'], 'public_key' => $data['keys']['p256dh'], 'auth_token' => $data['keys']['auth'],
+            ['device_hash' => $device, 'endpoint' => $data['endpoint'], 'public_key' => $data['keys']['p256dh'], 'auth_token' => $data['keys']['auth'],
                 'content_encoding' => $data['content_encoding'] ?? 'aes128gcm', 'auth_version' => (int) $user->auth_version,
                 'label' => app(TrustedDevices::class)->label((string) $request->userAgent()), 'failures' => 0],
         );

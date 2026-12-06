@@ -73,16 +73,13 @@ export function pushLinked(userId: number): boolean {
     return localStorage.getItem(deviceKey(userId)) !== null;
 }
 
-/** Re-sends the device's subscription when the browser rotated it since it was linked. */
+/** Re-links on each visit, so a rotated subscription or a re-signed-in device stays current. */
 export async function refreshPush(userId: number): Promise<void> {
     if (
         !pushLinked(userId) ||
         pushAvailability() !== 'available' ||
         Notification.permission !== 'granted'
     )
-        return;
-    const subscription = await currentSubscription();
-    if (subscription?.endpoint === localStorage.getItem(deviceKey(userId)))
         return;
     await enablePush(userId);
 }

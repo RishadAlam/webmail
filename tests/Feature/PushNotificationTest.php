@@ -6,10 +6,12 @@ use App\Models\Address;
 use App\Models\Mailbox;
 use App\Models\Message;
 use App\Models\PushSubscription;
+use App\Models\RememberedAccount;
 use App\Models\User;
 use App\Providers\Mail\FakeIngressGateway;
 use App\Providers\Mail\IngressGateway;
 use App\Services\ImportService;
+use App\Services\SignedInAccounts;
 use App\Services\WebPushNotifier;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -70,9 +72,23 @@ class PushNotificationTest extends TestCase
         return new WebPushNotifier(new Client(['handler' => $stack, 'http_errors' => false]));
     }
 
-    private function subscribe(User $user): void
+    private function rememberOnDevice(User $user): string
     {
-        $this->actingAs($user)->postJson('/push/subscriptions', ['endpoint' => self::ENDPOINT, 'keys' => $this->browserKeys(), 'content_encoding' => 'aes128gcm'])->assertOk();
+        $token = bin2hex(random_bytes(32));
+        RememberedAccount::create(['device_hash' => hash('sha256', $token), 'user_id' => $user->id,
+            'password_fingerprint' => hash_hmac('sha256', (string) $user->getAuthPassword(), (string) config('app.key')),
+            'auth_version' => (int) $user->auth_version, 'mfa_epoch' => null, 'last_used_at' => now(), 'expires_at' => now()->addDay()]);
+
+        return $token;
+    }
+
+    private function subscribe(User $user, ?string $device = null): string
+    {
+        $device ??= $this->rememberOnDevice($user);
+        $this->withCredentials()->withCookie(SignedInAccounts::COOKIE, $device)->actingAs($user)
+            ->postJson('/push/subscriptions', ['endpoint' => self::ENDPOINT, 'keys' => $this->browserKeys(), 'content_encoding' => 'aes128gcm'])->assertOk();
+
+        return $device;
     }
 
     public function test_a_device_subscribes_only_with_a_known_push_service(): void
@@ -82,12 +98,13 @@ class PushNotificationTest extends TestCase
         $this->assertSame($this->getJson('/push/key')->json('public_key'), $this->getJson('/push/key')->json('public_key'));
 
         foreach (['http://fcm.googleapis.com/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com.evil.example/x', 'https://user@fcm.googleapis.com/x', 'https://fcm.googleapis.com:8443/x'] as $endpoint) {
-            $this->postJson('/push/subscriptions', ['endpoint' => $endpoint, 'keys' => $this->browserKeys()])->assertStatus(422);
+            $this->withCredentials()->withCookie(SignedInAccounts::COOKIE, $this->rememberOnDevice($user))
+                ->postJson('/push/subscriptions', ['endpoint' => $endpoint, 'keys' => $this->browserKeys()])->assertStatus(422);
         }
         $this->assertDatabaseCount('push_subscriptions', 0);
 
-        $this->subscribe($user);
-        $this->subscribe($user);
+        $device = $this->subscribe($user);
+        $this->subscribe($user, $device);
         $this->assertDatabaseCount('push_subscriptions', 1);
         $this->assertStringNotContainsString(self::ENDPOINT, (string) PushSubscription::query()->toBase()->value('endpoint'));
 
@@ -196,5 +213,45 @@ class PushNotificationTest extends TestCase
         app(ImportService::class)->sync();
 
         $this->assertSame([[Message::where('mailbox_id', $box->id)->value('id')]], $calls);
+    }
+
+    public function test_a_device_must_keep_the_account_signed_in_to_subscribe(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->postJson('/push/subscriptions', ['endpoint' => self::ENDPOINT, 'keys' => $this->browserKeys()])
+            ->assertStatus(422)->assertJsonPath('message', 'Notifications need "Stay signed in on this device". Sign out, then sign in with it ticked.');
+        $this->assertDatabaseCount('push_subscriptions', 0);
+    }
+
+    public function test_signing_out_or_removing_the_account_ends_notifications_on_the_server(): void
+    {
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $box = $this->mailbox($first, 'studio@webmail.test');
+        $box->users()->attach($second, ['can_send' => true]);
+        $device = $this->subscribe($first);
+        RememberedAccount::create([...RememberedAccount::first()->only(['device_hash', 'password_fingerprint', 'last_used_at', 'expires_at']),
+            'user_id' => $second->id, 'auth_version' => (int) $second->auth_version, 'mfa_epoch' => null,
+            'password_fingerprint' => hash_hmac('sha256', (string) $second->getAuthPassword(), (string) config('app.key'))]);
+        $this->subscribe($second, $device);
+        $this->assertCount(2, app(WebPushNotifier::class)->deliveries([$this->message($box)->id]));
+
+        $this->withCookie(SignedInAccounts::COOKIE, $device)->actingAs($first)->post('/accounts/'.$first->id.'/forget');
+        $this->assertSame([$second->id], PushSubscription::pluck('user_id')->all());
+
+        $this->withCookie(SignedInAccounts::COOKIE, $device)->actingAs($second)->post('/logout');
+        $this->assertDatabaseCount('push_subscriptions', 0);
+    }
+
+    public function test_a_device_no_longer_signed_in_is_dropped_at_send_time(): void
+    {
+        $member = User::factory()->create();
+        $box = $this->mailbox($member, 'studio@webmail.test');
+        $this->subscribe($member);
+        RememberedAccount::query()->delete();
+
+        $this->assertSame([], app(WebPushNotifier::class)->deliveries([$this->message($box)->id]));
+        $this->assertDatabaseCount('push_subscriptions', 0);
     }
 }

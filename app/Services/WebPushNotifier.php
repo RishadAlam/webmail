@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Message;
 use App\Models\PushSubscription;
+use App\Models\RememberedAccount;
 use App\Models\User;
 use GuzzleHttp\Client;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Minishlink\WebPush\Subscription;
@@ -73,9 +75,7 @@ class WebPushNotifier
         $mailboxes = DB::table('mailboxes')->whereIn('id', $messages->pluck('mailbox_id')->unique())->pluck('email', 'id');
         $members = DB::table('mailbox_user')->whereIn('mailbox_id', $mailboxes->keys())->get(['mailbox_id', 'user_id']);
         $users = User::whereIn('id', $members->pluck('user_id')->unique())->where('active', true)->get()->keyBy('id');
-        $subscriptions = PushSubscription::whereIn('user_id', $users->keys())->get()
-            ->filter(fn (PushSubscription $subscription) => $subscription->auth_version === (int) $users[$subscription->user_id]->auth_version)
-            ->groupBy('user_id');
+        $subscriptions = $this->signedInDevices(PushSubscription::whereIn('user_id', $users->keys())->get(), $users)->groupBy('user_id');
 
         $deliveries = [];
         foreach ($subscriptions as $userId => $userSubscriptions) {
@@ -91,6 +91,31 @@ class WebPushNotifier
         }
 
         return $deliveries;
+    }
+
+    /**
+     * A device keeps receiving an account's mail only while that account still stays signed in there;
+     * signing out, removing the account or a password change ends it on the server, whatever the browser does.
+     *
+     * @param  Collection<int, PushSubscription>  $subscriptions
+     * @param  Collection<int, User>  $users
+     * @return Collection<int, PushSubscription>
+     */
+    private function signedInDevices(Collection $subscriptions, Collection $users): Collection
+    {
+        $rows = RememberedAccount::whereIn('device_hash', $subscriptions->pluck('device_hash')->unique())
+            ->whereIn('user_id', $users->keys())->where('expires_at', '>', now())->get()
+            ->keyBy(fn (RememberedAccount $row) => $row->device_hash.'|'.$row->user_id);
+        $accounts = app(SignedInAccounts::class);
+        [$live, $ended] = $subscriptions->partition(function (PushSubscription $subscription) use ($rows, $users, $accounts) {
+            $user = $users[$subscription->user_id];
+            $row = $rows[$subscription->device_hash.'|'.$subscription->user_id] ?? null;
+
+            return $subscription->auth_version === (int) $user->auth_version && $row !== null && $accounts->deviceRowValid($user, $row);
+        });
+        PushSubscription::whereIn('id', $ended->pluck('id'))->delete();
+
+        return $live->values();
     }
 
     /** @return array{title:string, body:string, tag:string, url:string} */

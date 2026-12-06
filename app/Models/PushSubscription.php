@@ -8,6 +8,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int $user_id
+ * @property string $device_hash
  * @property string $endpoint
  * @property string $endpoint_hash
  * @property string $public_key
@@ -20,9 +21,9 @@ use Illuminate\Support\Carbon;
  */
 class PushSubscription extends Model
 {
-    protected $fillable = ['user_id', 'endpoint', 'endpoint_hash', 'public_key', 'auth_token', 'content_encoding', 'auth_version', 'label', 'failures', 'last_sent_at'];
+    protected $fillable = ['user_id', 'device_hash', 'endpoint', 'endpoint_hash', 'public_key', 'auth_token', 'content_encoding', 'auth_version', 'label', 'failures', 'last_sent_at'];
 
-    protected $hidden = ['endpoint', 'endpoint_hash', 'public_key', 'auth_token'];
+    protected $hidden = ['device_hash', 'endpoint', 'endpoint_hash', 'public_key', 'auth_token'];
 
     protected function casts(): array
     {

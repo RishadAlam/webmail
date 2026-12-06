@@ -11,6 +11,7 @@ return new class extends Migration
         Schema::create('push_subscriptions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->char('device_hash', 64)->index();
             $table->text('endpoint');
             $table->char('endpoint_hash', 64);
             $table->string('public_key', 128);
