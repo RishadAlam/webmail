@@ -25,6 +25,7 @@ class ImportService
         $incidents = app(ImportIncidents::class);
         $imported = 0;
         $held = 0;
+        $fresh = [];
         foreach (array_slice($this->gateway->claim(), 0, 10) as $item) {
             $committed = false;
             try {
@@ -47,7 +48,7 @@ class ImportService
 
                     continue;
                 }
-                DB::transaction(function () use ($item) {
+                $messageId = DB::transaction(function () use ($item) {
                     DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
                     $existing = DB::table('ingress_receipts')->where('id', $item['id'])->first();
                     if ($existing) {
@@ -55,7 +56,7 @@ class ImportService
                             throw new ImportHeld(ImportIncidentCategory::ReceiptConflict);
                         }
 
-                        return;
+                        return null;
                     }
                     $raw = $this->receiptPayload($item);
                     $address = is_string($item['recipient'] ?? null) ? Address::where('email', strtolower($item['recipient']))->first() : null;
@@ -90,18 +91,27 @@ class ImportService
                     app(VacationResponder::class)->consider($box, $message->refresh(), $mime);
                     DB::table('ingress_receipts')->insert(['id' => $item['id'], 'message_id' => $message->id, 'checksum' => $item['checksum'], 'created_at' => now(), 'updated_at' => now()]);
                     $box->increment('used_bytes', $bytes);
+
+                    return $message->id;
                 }, 3);
                 $committed = true;
                 // This line is deliberately outside the transaction: never ACK an uncommitted import.
                 $this->gateway->acknowledge($item['id'], $item['checksum']);
                 $incidents->resolve($item['id']);
                 $imported++;
+                if ($messageId !== null) {
+                    $fresh[] = $messageId;
+                }
             } catch (\Throwable $error) {
                 $category = $committed ? ImportIncidentCategory::AcknowledgementPending
                     : ($error instanceof ImportHeld ? $error->category : ImportIncidentCategory::TemporaryFailure);
                 $incidents->hold($item['id'] ?? null, ($item['kind'] ?? 'mail') === 'event' ? 'event' : 'mail', $category);
                 $held++;
             }
+        }
+
+        if ($fresh !== []) {
+            rescue(fn () => app(WebPushNotifier::class)->newMail($fresh));
         }
 
         return compact('imported', 'held');

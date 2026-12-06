@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Check, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import {
     cloneElement,
@@ -8,6 +8,12 @@ import {
     type ReactElement,
 } from 'react';
 import { toast } from 'sonner';
+import {
+    disablePush,
+    enablePush,
+    pushAvailability,
+    pushLinked,
+} from '@/lib/web-push';
 import { IconButton, Sheet } from '@/components/webmail/ui';
 import {
     VacationSettings,
@@ -142,37 +148,60 @@ function DesktopNotificationSetting({
     enabled: boolean;
     onChange: (enabled: boolean) => void;
 }) {
+    const userId = (usePage().props.auth as { user: { id: number } }).user.id;
+    const availability = pushAvailability();
     const supported = typeof Notification !== 'undefined';
     const [permission, setPermission] = useState(
         supported ? Notification.permission : 'denied',
     );
+    const [linked, setLinked] = useState(() => pushLinked(userId));
+    const [busy, setBusy] = useState(false);
+    const usesPush = availability === 'available';
     const blocked = supported && permission === 'denied';
+    const checked =
+        enabled && permission === 'granted' && (!usesPush || linked);
+    const change = async (next: boolean) => {
+        setBusy(true);
+        try {
+            if (next && Notification.permission !== 'granted') {
+                const result = await Notification.requestPermission();
+                setPermission(result);
+                if (result !== 'granted') return;
+            }
+            if (usesPush) {
+                await (next ? enablePush(userId) : disablePush(userId));
+                setLinked(next);
+            }
+            onChange(next);
+        } catch (error) {
+            toast.error(message(error));
+        } finally {
+            setBusy(false);
+        }
+    };
     return (
         <label className="mail-setting-toggle">
             <input
                 type="checkbox"
-                checked={enabled && permission === 'granted'}
-                disabled={!supported || blocked}
-                onChange={async (event) => {
-                    const checked = event.target.checked;
-                    if (checked && Notification.permission !== 'granted') {
-                        const result = await Notification.requestPermission();
-                        setPermission(result);
-                        if (result !== 'granted') return;
-                    }
-                    onChange(checked);
-                }}
+                checked={checked}
+                disabled={!supported || blocked || busy}
+                aria-busy={busy}
+                onChange={(event) => void change(event.target.checked)}
             />
             <span>
                 <span className="mail-setting-title">
-                    Desktop notifications
+                    New mail notifications
                 </span>
                 <span className="mail-setting-hint">
-                    {!supported
-                        ? 'This browser does not support notifications.'
-                        : blocked
-                          ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
-                          : 'Show a notice when new mail arrives while WebMail is open in the background. It shows only how many messages arrived, never who sent them. Background tabs check every 5 minutes.'}
+                    {availability === 'needs-home-screen'
+                        ? 'On iPhone and iPad, add WebMail to the Home Screen first: tap Share, then Add to Home Screen. Open WebMail from that icon to turn this on.'
+                        : !supported
+                          ? "This browser can't show notifications."
+                          : blocked
+                            ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
+                            : usesPush
+                              ? 'Show the sender and subject when new mail reaches your Inbox, even when WebMail is closed. Applies to this account on this device.'
+                              : 'Show a notice when new mail arrives while WebMail is open in the background. Background tabs check every 5 minutes.'}
                 </span>
             </span>
         </label>

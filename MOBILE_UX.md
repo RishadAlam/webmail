@@ -99,7 +99,7 @@ Use the supported browser install flow when available; otherwise show accurate p
 
 Normal browser mode still contains browser UI. Installed standalone mode can provide a dedicated app window where supported. Do not promise an APK, native app-store release, permanent background execution, or notification parity with Gmail merely because a manifest exists.
 
-Web push and persistent offline mail are out of the initial scope. Do not request notification permissions on first launch for an unimplemented feature. Installation must not require a paid PWA service, Capacitor build service, or app-store subscription.
+Web push is implemented as an opt-in per account and device (owner request, December 6, 2026): the browser asks for permission only when the person turns on New mail notifications in Settings, never on launch. Notifications show the sender and subject of new Inbox mail and use the browsers' free push services with the server's own VAPID keys. On iPhone and iPad they work only from the Home Screen app (iOS 16.4 or later). Persistent offline mail stays out of scope. Installation must not require a paid PWA service, Capacitor build service, or app-store subscription.
 
 ## 9. Caching, offline state, updates, and logout
 
