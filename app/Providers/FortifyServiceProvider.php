@@ -61,10 +61,7 @@ class FortifyServiceProvider extends ServiceProvider
             }
         });
         Event::listen(Logout::class, fn () => app(SignedInAccounts::class)->forgetDevice());
-        Event::listen(TwoFactorAuthenticationDisabled::class, function ($event) {
-            app(TrustedDevices::class)->forget($event->user);
-            app(SignedInAccounts::class)->forgetSecondFactor($event->user);
-        });
+        Event::listen(TwoFactorAuthenticationDisabled::class, fn ($event) => app(TrustedDevices::class)->forget($event->user));
         Fortify::authenticateThrough(fn () => array_filter([
             config('fortify.limiters.login') ? null : EnsureLoginIsNotThrottled::class,
             CanonicalizeUsername::class,

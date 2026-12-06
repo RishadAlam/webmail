@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->char('password_fingerprint', 64);
             $table->unsignedInteger('auth_version');
-            $table->boolean('mfa')->default(false);
+            $table->unsignedBigInteger('mfa_epoch')->nullable();
             $table->timestamp('last_used_at');
             $table->timestamp('expires_at')->index();
             $table->timestamps();

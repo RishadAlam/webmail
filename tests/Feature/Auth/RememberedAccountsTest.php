@@ -2,12 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
-use App\Models\RememberedAccount;
 use App\Models\User;
 use App\Services\SignedInAccounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
-use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Tests\TestCase;
 
 class RememberedAccountsTest extends TestCase
@@ -136,14 +134,24 @@ class RememberedAccountsTest extends TestCase
         $this->assertDatabaseHas('remembered_accounts', ['device_hash' => hash('sha256', (string) $this->device), 'user_id' => $user->id]);
     }
 
-    public function test_turning_off_two_step_drops_the_second_step_proof_on_devices(): void
+    public function test_a_second_step_proves_only_the_two_step_setup_it_was_completed_for(): void
     {
-        $user = User::factory()->withTwoFactor()->create();
-        RememberedAccount::create(['device_hash' => str_repeat('0', 64), 'user_id' => $user->id, 'password_fingerprint' => str_repeat('0', 64),
-            'auth_version' => 0, 'mfa' => true, 'last_used_at' => now(), 'expires_at' => now()->addDay()]);
+        $sessionOnly = User::factory()->withTwoFactor()->create();
+        $onDevice = User::factory()->withTwoFactor()->create();
+        $accounts = app(SignedInAccounts::class);
+        $this->session(['webmail.mfa_user' => $onDevice->id]);
+        $accounts->remember($onDevice, true);
+        $this->app['session']->forget(SignedInAccounts::KEY);
+        $this->session(['webmail.mfa_user' => $sessionOnly->id]);
+        $accounts->remember($sessionOnly);
+        $this->assertSame([$sessionOnly->id, $onDevice->id], array_column($accounts->list(), 'id'));
 
-        event(new TwoFactorAuthenticationDisabled($user));
+        $this->travel(1)->minutes();
+        $sessionOnly->forceFill(['two_factor_confirmed_at' => now()])->save();
+        $onDevice->forceFill(['two_factor_confirmed_at' => now()])->save();
 
-        $this->assertFalse(RememberedAccount::where('user_id', $user->id)->value('mfa'));
+        $this->assertNull($accounts->usable($sessionOnly->id));
+        $this->assertSame([], $accounts->list());
+        $this->assertNull($accounts->usable($onDevice->id));
     }
 }

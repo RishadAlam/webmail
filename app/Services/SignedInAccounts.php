@@ -31,13 +31,14 @@ class SignedInAccounts
     public function remember(User $user, ?bool $stay = null): void
     {
         $mfa = $this->session->get('webmail.mfa_user') === $user->id;
+        $epoch = $mfa ? $this->secondFactorEpoch($user) : null;
         $accounts = $this->raw();
         unset($accounts[$user->id]);
-        $accounts = [$user->id => ['mfa' => $mfa, 'hash' => $user->getAuthPassword(), 'version' => (int) $user->auth_version]] + $accounts;
+        $accounts = [$user->id => ['mfa' => $mfa, 'mfa_epoch' => $epoch, 'hash' => $user->getAuthPassword(), 'version' => (int) $user->auth_version]] + $accounts;
         $this->session->put(self::KEY, array_slice($accounts, 0, self::LIMIT, true));
 
         match ($stay) {
-            true => $this->keepOnDevice($user, $mfa),
+            true => $this->keepOnDevice($user, $epoch),
             false => $this->onDevice()->where('user_id', $user->id)->delete(),
             null => $this->onDevice()->where('user_id', $user->id)
                 ->update(['password_fingerprint' => $this->fingerprint($user), 'auth_version' => (int) $user->auth_version]),
@@ -50,12 +51,6 @@ class SignedInAccounts
         unset($accounts[$id]);
         $this->session->put(self::KEY, $accounts);
         $this->onDevice()->where('user_id', $id)->delete();
-    }
-
-    /** The second step these devices completed no longer proves the account's current one. */
-    public function forgetSecondFactor(User $user): void
-    {
-        RememberedAccount::where('user_id', $user->id)->update(['mfa' => false]);
     }
 
     public function forgetDevice(): void
@@ -123,14 +118,14 @@ class SignedInAccounts
         }, $ids)));
     }
 
-    private function keepOnDevice(User $user, bool $mfa): void
+    private function keepOnDevice(User $user, ?int $secondFactorEpoch): void
     {
         $token = bin2hex(random_bytes(32));
         $this->onDevice()->update(['device_hash' => hash('sha256', $token)]);
         $this->queueDeviceCookie($token);
         RememberedAccount::updateOrCreate(
             ['device_hash' => hash('sha256', $token), 'user_id' => $user->id],
-            ['password_fingerprint' => $this->fingerprint($user), 'auth_version' => (int) $user->auth_version, 'mfa' => $mfa,
+            ['password_fingerprint' => $this->fingerprint($user), 'auth_version' => (int) $user->auth_version, 'mfa_epoch' => $secondFactorEpoch,
                 'last_used_at' => now(), 'expires_at' => now()->addDays(self::DAYS)],
         );
         $this->onDevice()->where('expires_at', '<=', now())->delete();
@@ -138,19 +133,32 @@ class SignedInAccounts
         $this->onDevice()->whereNotIn('id', $keep)->delete();
     }
 
-    /** @param  array{mfa:bool, hash:string, version?:int}  $entry */
+    /** @param  array{mfa:bool, mfa_epoch?:int|null, hash:string, version?:int}  $entry */
     private function sessionEntryValid(User $user, array $entry): bool
     {
         return $user->active && hash_equals((string) $entry['hash'], (string) $user->getAuthPassword())
             && ($entry['version'] ?? -1) === (int) $user->auth_version
-            && ($user->two_factor_confirmed_at === null || $entry['mfa']);
+            && $this->secondFactorHolds($user, $entry['mfa'] ? ($entry['mfa_epoch'] ?? null) : null);
     }
 
     private function deviceRowValid(User $user, RememberedAccount $row): bool
     {
         return $user->active && $row->expires_at->isFuture() && hash_equals($row->password_fingerprint, $this->fingerprint($user))
             && $row->auth_version === (int) $user->auth_version
-            && ($user->two_factor_confirmed_at === null || $row->mfa);
+            && $this->secondFactorHolds($user, $row->mfa_epoch);
+    }
+
+    /** A second step proves only the 2-Step setup it was completed for; turning 2-Step off and on starts a new one. */
+    private function secondFactorHolds(User $user, ?int $provenEpoch): bool
+    {
+        $current = $this->secondFactorEpoch($user);
+
+        return $current === null || $provenEpoch === $current;
+    }
+
+    private function secondFactorEpoch(User $user): ?int
+    {
+        return $user->two_factor_confirmed_at?->getTimestamp();
     }
 
     private function deviceRow(int $id): ?RememberedAccount
@@ -184,7 +192,7 @@ class SignedInAccounts
         Cookie::queue(Cookie::make(self::COOKIE, $token, self::DAYS * 24 * 60, '/', null, (bool) config('session.secure'), true, false, 'lax'));
     }
 
-    /** @return array<int, array{mfa:bool, hash:string, version?:int}> */
+    /** @return array<int, array{mfa:bool, mfa_epoch?:int|null, hash:string, version?:int}> */
     private function raw(): array
     {
         $accounts = $this->session->get(self::KEY, []);
