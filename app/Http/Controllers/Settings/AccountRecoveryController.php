@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Models\TrustedDevice;
 use App\Services\AccountCodes;
+use App\Services\MailDomains;
 use App\Services\TrustedDevices;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,8 +16,7 @@ class AccountRecoveryController extends Controller
     public function sendCode(Request $request, AccountCodes $codes): JsonResponse
     {
         $email = mb_strtolower(trim((string) $request->validate(['email' => 'required|email:rfc|max:254'])['email']));
-        $domain = mb_strtolower((string) config('webmail.domain'));
-        if (str_ends_with($email, '@'.$domain) || $email === mb_strtolower($request->user()->email)) {
+        if (app(MailDomains::class)->ownsAddress($email) || $email === mb_strtolower($request->user()->email)) {
             throw ValidationException::withMessages(['email' => "Use an address outside WebMail, such as your Gmail. You can't read WebMail mail while you're locked out."]);
         }
         $result = $codes->issue($request->user(), 'recovery_email', $email, $email);

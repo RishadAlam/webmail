@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminDomainController;
 use App\Http\Controllers\AdminMailboxController;
 use App\Http\Controllers\DeliveryRecoveryController;
 use App\Http\Controllers\DraftController;
@@ -56,6 +57,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/admin/people/{user}/revoke-sessions', [AdminController::class, 'revokeSessions'])->middleware('throttle:10,1,admin-revoke');
     Route::put('/admin/people/{user}/password', [AdminController::class, 'resetPassword'])->middleware('throttle:10,1,admin-reset');
     Route::put('/admin/people/{user}/recovery-email', [AdminController::class, 'recoveryEmail'])->middleware('throttle:10,1,admin-reset');
+    Route::post('/admin/domains', [AdminDomainController::class, 'store'])->middleware('throttle:10,1,admin-domain');
+    Route::delete('/admin/domains/{domain}', [AdminDomainController::class, 'destroy'])->middleware('throttle:10,1,admin-domain');
     Route::post('/admin/mailboxes', [AdminMailboxController::class, 'store'])->middleware('throttle:10,1,admin-mailbox');
     Route::patch('/admin/mailboxes/{mailbox}/quota', [AdminMailboxController::class, 'quota'])->middleware('throttle:10,1,admin-mailbox');
     Route::post('/admin/mailboxes/{mailbox}/aliases', [AdminMailboxController::class, 'addAlias'])->middleware('throttle:10,1,admin-mailbox');

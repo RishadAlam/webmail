@@ -35,7 +35,6 @@ beforeEach(async () => {
         INGRESS_SECRET: 'local-test-signing-secret-at-least-32-characters',
         RESEND_WEBHOOK_SECRET: 'whsec_' + btoa('synthetic-webhook-secret'),
         APP_URL: 'https://webmail.example',
-        MAIL_DOMAIN: 'webmail.test',
     };
 });
 afterEach(async () => {
@@ -169,10 +168,29 @@ void test('directory retries are idempotent and stale, conflicting and replayed 
     );
 });
 
-void test('directory validation rejects foreign domains, duplicates, too many entries and a false content checksum', async () => {
+void test('a directory can hold addresses on several domains', async () => {
+    const snapshot = await directorySnapshot(1, [
+        { address: 'sam@webmail.test', active: true },
+        { address: 'ava@second-fictional.test', active: true },
+    ]);
+    assert.equal((await request('/v1/directory', snapshot)).status, 200);
+    assert.equal(
+        await sendMail('Second domain', 'ava@second-fictional.test'),
+        undefined,
+    );
+    assert.match(
+        (await sendMail('Not listed', 'nobody@second-fictional.test'))!,
+        /recipient/i,
+    );
+});
+
+void test('directory validation rejects invalid domains, duplicates, too many entries and a false content checksum', async () => {
     const invalid = [
         await directorySnapshot(1, [
-            { address: 'sam@foreign.test', active: true },
+            { address: 'sam@localhost', active: true },
+        ]),
+        await directorySnapshot(1, [
+            { address: 'sam@-bad-.test', active: true },
         ]),
         await directorySnapshot(1, [
             { address: 'sam@webmail.test', active: true },

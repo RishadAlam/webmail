@@ -30,6 +30,7 @@ export type AdminAddress = {
 };
 export type AdminLimits = {
     domain: string;
+    domains: string[];
     max_users: number;
     max_mailboxes: number;
     max_addresses: number;
@@ -44,6 +45,48 @@ export type DirectoryState = {
     last_error: string | null;
     simulation: boolean;
 };
+
+export function DomainSuffix({
+    domains,
+    value,
+    onChange,
+    name,
+    id,
+}: {
+    domains: string[];
+    value?: string;
+    onChange?: (domain: string) => void;
+    name?: string;
+    id?: string;
+}) {
+    if (domains.length < 2) {
+        return (
+            <span id={id}>
+                @{domains[0] ?? ''}
+                {name && (
+                    <input type="hidden" name={name} value={domains[0] ?? ''} />
+                )}
+            </span>
+        );
+    }
+    return (
+        <select
+            id={id}
+            className="domain-select"
+            aria-label="Domain"
+            name={name}
+            value={value}
+            defaultValue={value === undefined ? domains[0] : undefined}
+            onChange={(event) => onChange?.(event.target.value)}
+        >
+            {domains.map((domain) => (
+                <option key={domain} value={domain}>
+                    @{domain}
+                </option>
+            ))}
+        </select>
+    );
+}
 
 export function OwnMailbox({
     person,
@@ -61,6 +104,7 @@ export function OwnMailbox({
             await api('/admin/mailboxes', 'POST', {
                 name: person.name,
                 address: person.email.split('@')[0],
+                domain: person.email.split('@')[1],
                 user_id: person.id,
                 can_send: true,
                 quota_bytes: limits.max_mailbox_bytes,
@@ -110,6 +154,9 @@ export function MailboxEditor({
 }) {
     const [quota, setQuota] = useState(String(box.quota_bytes / 1048576));
     const [alias, setAlias] = useState('');
+    const [aliasDomain, setAliasDomain] = useState(
+        box.email.split('@')[1] ?? limits.domain,
+    );
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const mutate = async (
@@ -275,7 +322,7 @@ export function MailboxEditor({
                             await mutate(
                                 `/admin/mailboxes/${box.id}/aliases`,
                                 'POST',
-                                { address: alias },
+                                { address: alias, domain: aliasDomain },
                                 'Address added. It can receive mail now.',
                             )
                         )
@@ -284,17 +331,23 @@ export function MailboxEditor({
                 >
                     <label>
                         Add another address
-                        <input
-                            value={alias}
-                            onChange={(event) =>
-                                setAlias(event.target.value.toLowerCase())
-                            }
-                            autoComplete="off"
-                            pattern="[a-z0-9][a-z0-9._-]{0,63}"
-                            maxLength={64}
-                            required
-                        />
-                        <small>@{limits.domain}</small>
+                        <span className="address-input">
+                            <input
+                                value={alias}
+                                onChange={(event) =>
+                                    setAlias(event.target.value.toLowerCase())
+                                }
+                                autoComplete="off"
+                                pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                                maxLength={64}
+                                required
+                            />
+                            <DomainSuffix
+                                domains={limits.domains}
+                                value={aliasDomain}
+                                onChange={setAliasDomain}
+                            />
+                        </span>
                     </label>
                     <button className="secondary" disabled={busy}>
                         Add address
@@ -333,6 +386,7 @@ export function NewMailbox({
                         await api('/admin/mailboxes', 'POST', {
                             name: data.get('name'),
                             address: data.get('address'),
+                            domain: data.get('domain'),
                             user_id: Number(data.get('user_id')),
                             can_send: data.get('can_send') === 'on',
                             quota_bytes: Number(data.get('quota')) * 1048576,
@@ -357,14 +411,16 @@ export function NewMailbox({
                 </label>
                 <label>
                     Address
-                    <input
-                        name="address"
-                        required
-                        pattern="[a-z0-9][a-z0-9._-]{0,63}"
-                        maxLength={64}
-                        autoComplete="off"
-                    />
-                    <small>@{limits.domain}</small>
+                    <span className="address-input">
+                        <input
+                            name="address"
+                            required
+                            pattern="[a-z0-9][a-z0-9._-]{0,63}"
+                            maxLength={64}
+                            autoComplete="off"
+                        />
+                        <DomainSuffix domains={limits.domains} name="domain" />
+                    </span>
                 </label>
                 <label>
                     First person

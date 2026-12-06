@@ -37,7 +37,7 @@ class ProductionConfiguration
         if (! is_array($url) || ($url['scheme'] ?? null) !== 'https' || empty($url['host']) || ! in_array($url['path'] ?? '', ['', '/'], true) || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment'])) {
             $errors[] = 'APP_URL must be an HTTPS origin without credentials, path, query or fragment.';
         }
-        if (! $this->publicMailDomain((string) config('webmail.domain'))) {
+        if (! MailDomains::publicDomain((string) config('webmail.domain'))) {
             $errors[] = 'MAIL_DOMAIN must be an explicit public receiving domain; local, example and reserved domains are forbidden.';
         }
         $key = (string) config('app.key');
@@ -116,23 +116,6 @@ class ProductionConfiguration
         } catch (\InvalidArgumentException) {
             return [];
         }
-    }
-
-    private function publicMailDomain(string $domain): bool
-    {
-        $domain = strtolower($domain);
-        if (strlen($domain) > 253 || filter_var($domain, FILTER_VALIDATE_IP)
-            || ! preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/D', $domain)) {
-            return false;
-        }
-        // IANA special-use names plus private/internal namespace conventions.
-        foreach (['alt', 'arpa', 'example', 'example.com', 'example.net', 'example.org', 'internal', 'invalid', 'local', 'localhost', 'onion', 'test'] as $reserved) {
-            if ($domain === $reserved || str_ends_with($domain, '.'.$reserved)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function validProxy(mixed $proxy): bool

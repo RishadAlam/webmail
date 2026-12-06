@@ -91,7 +91,9 @@ export function UsersSection({
     const me = people.find((item) => item.id === actor);
     const needsOwnMailbox =
         me !== undefined &&
-        me.email.toLowerCase().endsWith(`@${limits.domain.toLowerCase()}`) &&
+        limits.domains.some((domain) =>
+            me.email.toLowerCase().endsWith(`@${domain}`),
+        ) &&
         !boxes.some((box) =>
             box.members.some((member) => member.id === actor),
         ) &&
@@ -102,7 +104,11 @@ export function UsersSection({
             <div className="section-actions">
                 <p>
                     {people.length} of {limits.max_users} people. Each person
-                    gets their own @{limits.domain} address.
+                    gets their own{' '}
+                    {limits.domains.length > 1
+                        ? 'address on one of your domains'
+                        : `@${limits.domain} address`}
+                    .
                 </p>
                 <button
                     className="primary"

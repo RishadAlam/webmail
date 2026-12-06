@@ -29,10 +29,10 @@ const reload = () =>
 
 export function RecoveryEmail({
     recoveryEmail,
-    webmailDomain,
+    webmailDomains,
 }: {
     recoveryEmail: string | null;
-    webmailDomain: string;
+    webmailDomains: string[];
 }) {
     const [editing, setEditing] = useState(!recoveryEmail);
     const [email, setEmail] = useState('');
@@ -59,7 +59,7 @@ export function RecoveryEmail({
             <Heading
                 variant="small"
                 title="Recovery email"
-                description={`Where we send a code if you forget your password. Use an address outside @${webmailDomain}, such as your Gmail.`}
+                description={`Where we send a code if you forget your password. Use an address outside ${webmailDomains.map((domain) => `@${domain}`).join(', ') || 'WebMail'}, such as your Gmail.`}
             />
             {status && (
                 <p role="status" className="text-sm text-muted-foreground">
