@@ -127,6 +127,11 @@ main() {
   # The cached package, config and route files can name classes that the new release removed.
   rm -f bootstrap/cache/*.php
   "$PHP_BIN" artisan view:clear --no-interaction
+  # OAuth signing keys for the MCP server live in storage/, which releases never replace.
+  [ -f storage/oauth-private.key ] || "$PHP_BIN" artisan passport:keys --no-interaction
+  # An interrupted first run can leave a truncated key that the check above would accept.
+  "$PHP_BIN" -r '$k = @openssl_pkey_get_private((string) @file_get_contents("storage/oauth-private.key")); $p = @openssl_pkey_get_public((string) @file_get_contents("storage/oauth-public.key")); exit($k !== false && $p !== false && openssl_pkey_get_details($k)["key"] === openssl_pkey_get_details($p)["key"] ? 0 : 1);' \
+    || { echo "OAuth keys in storage/ are missing or do not match. Delete storage/oauth-*.key and upload deploy.ready again."; false; }
   "$PHP_BIN" artisan webmail:check-production --no-interaction
   # The plan goes to deploy.log before it runs. On an empty database, status has no table to read.
   "$PHP_BIN" artisan migrate:status --no-interaction || echo "migrate:status: no migration table yet"

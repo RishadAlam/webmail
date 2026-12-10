@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AccountCodes;
+use App\Services\McpApps;
 use App\Services\SignedInAccounts;
 use App\Services\TrustedDevices;
 use Illuminate\Http\RedirectResponse;
@@ -86,6 +87,7 @@ class PasswordRecoveryController extends Controller
             $user->forceFill(['password' => $password, 'remember_token' => Str::random(60), 'auth_version' => $user->auth_version + 1])->save();
             DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $user->id)->delete();
             $devices->forget($user);
+            app(McpApps::class)->revokeAll($user->id);
             DB::table('audit_events')->insert(['user_id' => $user->id, 'action' => 'user.password_recovered', 'target' => (string) $user->id, 'created_at' => now(), 'updated_at' => now()]);
         });
         $accounts->forget($user->id);

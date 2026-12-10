@@ -133,6 +133,7 @@ class AdminMailboxes
             $member->save();
             DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $member->id)->delete();
             DB::table('trusted_devices')->where('user_id', $member->id)->delete();
+            app(McpApps::class)->revokeAll($member->id);
             $this->audit($actor, $password === null ? 'user.sessions_revoked' : 'user.password_reset', (string) $member->id);
         }, 3);
     }

@@ -50,6 +50,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'accounts' => fn () => app(SignedInAccounts::class)->list(),
             ],
+            'mcp_enabled' => (bool) config('webmail.mcp_enabled'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'mail_shell' => $request->is('settings/*') ? fn () => app(MailShell::class)->data($request) : null,
         ];

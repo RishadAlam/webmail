@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\ConnectedAppsController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 /* @chisel-password-confirmation */
@@ -30,6 +31,14 @@ Route::middleware(['auth'])->group(function () {
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
     Route::inertia('settings/themes', 'settings/appearance')->name('themes.edit');
 });
+
+if (config('webmail.mcp_enabled')) {
+    Route::middleware(['auth'])->group(function () {
+        Route::get('settings/connected-apps', [ConnectedAppsController::class, 'edit'])->middleware('password.confirm')->name('connected-apps.edit');
+        Route::put('settings/connected-apps/{client}', [ConnectedAppsController::class, 'update'])->whereUuid('client')->middleware('throttle:20,1,connected-apps')->name('connected-apps.update');
+        Route::delete('settings/connected-apps/{client}', [ConnectedAppsController::class, 'destroy'])->whereUuid('client')->middleware('throttle:20,1,connected-apps')->name('connected-apps.destroy');
+    });
+}
 
 /* @chisel-passkeys */
 Route::get('.well-known/passkey-endpoints', function () {

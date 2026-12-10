@@ -4,6 +4,7 @@ namespace App\Http\Responses;
 
 use App\Models\Mailbox;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 
@@ -23,12 +24,23 @@ final class PrivateLoginResponse implements LoginResponse, TwoFactorLoginRespons
                 $query = parse_url($intended, PHP_URL_QUERY);
                 $target = $path.($query ? '?'.$query : '');
             }
+        } elseif ($path === '/oauth/authorize' && config('webmail.mcp_enabled')) {
+            $query = parse_url($intended, PHP_URL_QUERY);
+            $target = $path.($query ? '?'.$query : '');
         } elseif (in_array($path, ['/settings/profile', '/settings/security', '/settings/appearance'], true)) {
             $target = $path;
         } elseif ($path === '/admin' && in_array($request->user()->role, ['owner', 'admin'], true) && $request->session()->get('webmail.mfa_user') === $request->user()->id) {
             $target = '/admin';
         }
 
-        return $request->wantsJson() ? response()->json(['two_factor' => false]) : redirect($target);
+        if ($request->wantsJson()) {
+            return response()->json(['two_factor' => false]);
+        }
+        // Passport may approve at once and redirect to the app's site, which an Inertia request cannot follow.
+        if (str_starts_with($target, '/oauth/authorize') && $request->header('X-Inertia')) {
+            return Inertia::location(url($target));
+        }
+
+        return redirect($target);
     }
 }

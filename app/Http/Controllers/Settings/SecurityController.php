@@ -7,6 +7,7 @@ use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use App\Models\TrustedDevice;
 use App\Services\MailDomains;
+use App\Services\McpApps;
 use App\Services\SignedInAccounts;
 use App\Services\TrustedDevices;
 use Illuminate\Http\RedirectResponse;
@@ -87,6 +88,7 @@ class SecurityController extends Controller
                 ->where('id', '!=', $request->session()->getId())
                 ->delete();
             app(TrustedDevices::class)->forgetOthers($request, $request->user());
+            app(McpApps::class)->revokeAll($request->user()->id);
         });
         app(SignedInAccounts::class)->remember($request->user());
 

@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
  * @property list<string> $cc
  * @property list<string> $bcc
  * @property string $kind
+ * @property string $status
  * @property Carbon|null $send_at
  * @property string|null $schedule_error
  */
