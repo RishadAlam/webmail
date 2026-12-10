@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
 #[Name('delete-draft')]
-#[Description('Permanently delete an unsent draft (status draft or held). Scheduled sends are cancelled in WebMail. This cannot be undone. Delivery records of sent mail cannot be deleted.')]
+#[Description('Permanently delete an unsent draft (status draft or held). This cannot be undone. Scheduled sends are cancelled in WebMail. This cannot be undone. Delivery records of sent mail cannot be deleted.')]
 #[IsDestructive]
 #[IsOpenWorld(false)]
 class DeleteDraftTool extends MailTool
@@ -33,10 +33,7 @@ class DeleteDraftTool extends MailTool
     {
         $data = $request->validate(['draft_id' => 'required|uuid']);
         $draft = $this->draft($user, $data['draft_id']);
-        if (! in_array($draft->status, ['draft', 'held'], true)) {
-            return Response::error('Only unsent drafts can be deleted here. Cancel a scheduled send in WebMail.');
-        }
-        $this->drafts->delete($user, $draft);
+        $this->drafts->delete($user, $draft, ['draft', 'held'], 'Only unsent drafts can be deleted here. Cancel a scheduled send in WebMail.');
         $this->apps->audit($user, 'mcp.draft_deleted', $this->clientId($user), 'draft:'.$draft->id);
 
         return Response::structured(['ok' => true, 'deleted' => $data['draft_id']]);

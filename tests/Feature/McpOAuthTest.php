@@ -8,6 +8,7 @@ use App\Models\Mailbox;
 use App\Models\User;
 use App\Services\AdminMailboxes;
 use App\Services\McpApps;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -183,6 +184,28 @@ class McpOAuthTest extends TestCase
         $this->postJson('/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $grant['refresh_token'], 'client_id' => $grant['client_id']])
             ->assertStatus(400);
         $this->assertSame(1, DB::table('mcp_token_lock')->count());
+    }
+
+    public function test_token_lock_blocks_a_second_connection(): void
+    {
+        $driver = DB::connection()->getDriverName();
+        if (! in_array($driver, ['mysql', 'mariadb', 'pgsql'], true)) {
+            $this->markTestSkipped('Row locks need MySQL, MariaDB or PostgreSQL.');
+        }
+        config(['database.connections.mcp_second' => config('database.connections.'.config('database.default'))]);
+        $second = DB::connection('mcp_second');
+        $driver === 'pgsql' ? $second->statement("SET lock_timeout = '1s'") : $second->statement('SET SESSION innodb_lock_wait_timeout = 1');
+
+        DB::transaction(function () use ($second) {
+            app(McpApps::class)->lockTokens();
+            try {
+                $second->transaction(fn () => $second->table('mcp_token_lock')->where('id', 1)->lockForUpdate()->first());
+                $this->fail('A second connection took the token lock while it was held.');
+            } catch (QueryException) {
+                $this->addToAssertionCount(1);
+            }
+        });
+        DB::purge('mcp_second');
     }
 
     public function test_authorization_requires_s256(): void

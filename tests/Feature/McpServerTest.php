@@ -20,6 +20,7 @@ use App\Models\Mailbox;
 use App\Models\Message;
 use App\Models\SendIntent;
 use App\Models\User;
+use App\Services\Drafts;
 use App\Services\MailOrganization;
 use App\Services\McpApps;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Passport\Client;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class McpServerTest extends TestCase
@@ -221,6 +223,21 @@ class McpServerTest extends TestCase
             'subject' => 'Later', 'body' => '<p>x</p>', 'status' => 'scheduled', 'send_at' => now()->addDay()]);
 
         MailServer::tool(DeleteDraftTool::class, ['draft_id' => $draft->id])->assertHasErrors(['Only unsent drafts']);
+        $this->assertDatabaseHas('drafts', ['id' => $draft->id]);
+    }
+
+    public function test_draft_deletion_rechecks_status_under_the_lock(): void
+    {
+        $draft = Draft::create(['user_id' => $this->member->id, 'mailbox_id' => $this->box->id, 'from_email' => 'studio@example.test', 'to' => [], 'cc' => [], 'bcc' => [], 'subject' => 'x', 'body' => '<p>x</p>']);
+        $stale = $draft->replicate()->forceFill(['id' => $draft->id, 'status' => 'draft']);
+        $draft->update(['status' => 'scheduled', 'send_at' => now()->addDay()]);
+
+        try {
+            app(Drafts::class)->delete($this->member, $stale, ['draft', 'held'], 'refused');
+            $this->fail('A draft scheduled after the status check was deleted.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
         $this->assertDatabaseHas('drafts', ['id' => $draft->id]);
     }
 

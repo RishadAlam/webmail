@@ -117,14 +117,14 @@ class Drafts
         }, 3);
     }
 
-    public function delete(User $user, Draft $draft): void
+    /** @param list<string> $deletable */
+    public function delete(User $user, Draft $draft, array $deletable = ['draft', 'held', 'scheduled'], string $refusal = 'Delivery records cannot be discarded.'): void
     {
         $this->authorize($user, $draft);
-        abort_unless(in_array($draft->status, ['draft', 'held', 'scheduled']), 409, 'Delivery records cannot be discarded.');
-        DB::transaction(function () use ($draft) {
+        DB::transaction(function () use ($draft, $deletable, $refusal) {
             DB::table('quota_lock')->where('id', 1)->lockForUpdate()->first();
             $current = Draft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($current->status, ['draft', 'held', 'scheduled']), 409, 'Delivery records cannot be discarded.');
+            abort_unless(in_array($current->status, $deletable, true), 409, $refusal);
             Mailbox::whereKey($current->mailbox_id)->decrement('used_bytes', $current->logical_bytes);
             $current->delete();
         });
