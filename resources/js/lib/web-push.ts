@@ -27,9 +27,10 @@ function applicationServerKey(base64url: string): Uint8Array<ArrayBuffer> {
     return Uint8Array.from(raw, (char) => char.charCodeAt(0));
 }
 
+// serviceWorker.ready never settles when no worker is active (registration blocked or failed), so look the registration up instead.
 async function currentSubscription(): Promise<PushSubscription | null> {
-    const registration = await navigator.serviceWorker.ready;
-    return registration.pushManager.getSubscription();
+    const registration = await navigator.serviceWorker.getRegistration();
+    return registration ? registration.pushManager.getSubscription() : null;
 }
 
 async function save(subscription: PushSubscription, userId: number) {
@@ -87,9 +88,18 @@ export async function refreshPush(userId: number): Promise<void> {
 /** Signing out of every account ends notifications for all of them on this device. */
 export async function forgetPushDevice(): Promise<void> {
     if (pushAvailability() !== 'available') return;
-    Object.keys(localStorage)
-        .filter((key) => key.startsWith('webmail.push.'))
-        .forEach((key) => localStorage.removeItem(key));
-    const subscription = await currentSubscription();
-    await subscription?.unsubscribe();
+    const linked = Object.keys(localStorage).filter((key) =>
+        key.startsWith('webmail.push.'),
+    );
+    linked.forEach((key) => localStorage.removeItem(key));
+    // Some engines block the page inside the push API when no push service runs, so leave it alone on devices that never used it.
+    if (linked.length === 0 && Notification.permission !== 'granted') return;
+    const unsubscribe = currentSubscription()
+        .then((subscription) => subscription?.unsubscribe())
+        .catch(() => undefined);
+    // Sign-out waits for this, so a push service that never answers must not hold it up.
+    await Promise.race([
+        unsubscribe,
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
 }

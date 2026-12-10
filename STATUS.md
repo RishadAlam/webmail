@@ -4,6 +4,17 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Sign-out no longer freezes without a push service — December 10, 2026
+
+- **What:** signing out called the push API (`pushManager.getSubscription()`) on every device. Where no push service runs, as in Playwright's Linux WebKit, that call blocks the page, so **Sign out** froze. This was the WebKit e2e failure on `main` since December 6. Sign-out now uses the push API only on a device with linked notifications or granted notification permission. It looks the registration up with `getRegistration()` instead of waiting on `serviceWorker.ready`, which never settles without an active worker, and stops waiting for the push service after 3 seconds.
+- **Checks:** `tests/frontend/web-push.test.ts` (3 new tests; the two waiting tests hang on the old code). The full WebKit suite ran locally in the Playwright 1.64.1 container against MySQL 8.4: 56 passed, including `logout invalidates private history…`, which failed before the fix.
+
+## Mail MCP server live check — December 10, 2026
+
+- `v0.1.16` deployed at 10:28:14 UTC after a database backup. All seven migrations ran, and the OAuth keys were created and checked. `WEBMAIL_MCP_ENABLED=true` was then set on the server.
+- Claude Code 2.1.332 on the owner's machine registered through dynamic client registration with a loopback callback, showed the consent page ("Claude Code (webmail)", returning to "an app on this computer", sending off) and was approved. `claude mcp get webmail` reports Connected. A read-only `list-mailboxes` call returned 10 tools and 2 mailboxes; no message content was read.
+- Not checked live: ChatGPT, Gemini, VS Code and Cursor.
+
 ## Mail MCP server for AI apps — December 10, 2026
 
 - **What:** an optional MCP server at `/mcp/mail` (`laravel/mcp` 1.3.0) lets an AI app the person approves read, search, organize and draft their mail, and send it when they allow that per app. It is off unless `WEBMAIL_MCP_ENABLED=true`. Authorization is OAuth 2.1 with PKCE through `laravel/passport` 13.13.0. Dynamic client registration accepts the return addresses of Claude, Claude Code, ChatGPT, Codex, Gemini, Gemini CLI, VS Code and Cursor (`App\Mcp\McpClients`), loopback, and extra origins or schemes an administrator lists (`WEBMAIL_MCP_REDIRECT_DOMAINS`, `WEBMAIL_MCP_CUSTOM_SCHEMES`). **Settings → Connected apps** shows setup steps and copyable commands or config for each app. Ten tools reuse the web app's services: draft create, edit and delete and message actions moved out of their controllers into `Drafts` and `MailActions`, and sending uses `DeliveryService`, so quotas, sender identities, version checks and the send-intent records are the same as in the web app. Details, limits, vendor sources and setup: `docs/MCP.md`.
