@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\StripOAuthLoginPrompt;
+use App\Http\Middleware\HardenPassportRoutes;
 
 return [
 
@@ -17,7 +17,7 @@ return [
 
     'guard' => 'web',
 
-    'middleware' => [StripOAuthLoginPrompt::class],
+    'middleware' => [HardenPassportRoutes::class],
 
     /*
     |--------------------------------------------------------------------------

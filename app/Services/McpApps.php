@@ -10,6 +10,8 @@ use Laravel\Passport\Client;
 
 class McpApps
 {
+    public const TOKEN_GENERATION = 'mcp.token_generation';
+
     /** @return list<array{id: string, name: string, destination: string|null, connected_at: string, last_authorized_at: string, can_send: bool}> */
     public function connected(User $user): array
     {
@@ -39,8 +41,9 @@ class McpApps
 
     public function setSend(User $user, string $clientId, bool $allowed): void
     {
-        abort_unless($this->activeTokens($user->id)->where('client_id', $clientId)->exists(), 404, 'This app is not connected.');
         DB::transaction(function () use ($user, $clientId, $allowed) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->activeTokens($user->id)->where('client_id', $clientId)->exists(), 404, 'This app is not connected.');
             DB::table('mcp_app_permissions')->upsert(
                 [['user_id' => $user->id, 'client_id' => $clientId, 'can_send' => $allowed, 'created_at' => now(), 'updated_at' => now()]],
                 ['user_id', 'client_id'], ['can_send', 'updated_at'],
@@ -52,6 +55,7 @@ class McpApps
     public function disconnect(User $user, string $clientId): void
     {
         DB::transaction(function () use ($user, $clientId) {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->revoke($user->id, $clientId);
             DB::table('mcp_app_permissions')->where('user_id', $user->id)->where('client_id', $clientId)->delete();
             $this->audit($user, 'mcp.app_disconnected', $clientId);
@@ -72,6 +76,8 @@ class McpApps
             ->whereNotExists(fn ($query) => $query->from('oauth_auth_codes')->whereColumn('oauth_auth_codes.client_id', 'clients.id'))
             ->orderBy('clients.created_at')->limit(500)->pluck('clients.id');
 
+        DB::table('mcp_token_generations')->where('created_at', '<', now()->subDays(2))->delete();
+
         return $stale->isEmpty() ? 0 : DB::table('oauth_clients')->whereIn('id', $stale)->delete();
     }
 
@@ -81,8 +87,29 @@ class McpApps
         DB::table('audit_events')->insert(['user_id' => $user->id, 'action' => $action, 'target' => $target, 'created_at' => now(), 'updated_at' => now()]);
     }
 
+    public function currentGeneration(): int
+    {
+        return (int) DB::table('mcp_revocations')->max('id');
+    }
+
+    public function recordTokenGeneration(string $tokenId): void
+    {
+        $generation = app()->bound(self::TOKEN_GENERATION) ? (int) app(self::TOKEN_GENERATION) : $this->currentGeneration();
+        DB::table('mcp_token_generations')->insertOrIgnore(['token_id' => $tokenId, 'generation' => $generation, 'created_at' => now()]);
+    }
+
+    // A refresh that started before a revocation can still store new tokens after it; each token keeps the last revocation its request had seen.
+    public function tokenIsCurrent(int $userId, string $tokenId, string $clientId): bool
+    {
+        $generation = (int) DB::table('mcp_token_generations')->where('token_id', $tokenId)->value('generation');
+
+        return ! DB::table('mcp_revocations')->where('user_id', $userId)->where('id', '>', $generation)
+            ->where(fn ($query) => $query->whereNull('client_id')->orWhere('client_id', $clientId))->exists();
+    }
+
     private function revoke(int $userId, ?string $clientId = null): void
     {
+        DB::table('mcp_revocations')->insert(['user_id' => $userId, 'client_id' => $clientId, 'created_at' => now()]);
         $tokens = DB::table('oauth_access_tokens')->where('user_id', $userId)->when($clientId !== null, fn ($query) => $query->where('client_id', $clientId));
         DB::table('oauth_refresh_tokens')->whereIn('access_token_id', (clone $tokens)->select('id'))->update(['revoked' => true]);
         $tokens->update(['revoked' => true, 'updated_at' => now()]);

@@ -26,17 +26,20 @@ class ListDraftsTool extends MailTool
     {
         return [
             'mailbox_id' => $schema->integer()->description('Mailbox id from list-mailboxes.')->required(),
-            'limit' => $schema->integer()->min(1)->max(50)->description('How many drafts, 1 to 50.')->default(20),
+            'limit' => $schema->integer()->min(1)->max(50)->description('How many drafts per page, 1 to 50.')->default(20),
+            'page' => $schema->integer()->min(1)->description('Page number, from 1.')->default(1),
         ];
     }
 
     protected function perform(Request $request, User $user): Response|ResponseFactory
     {
-        $data = $request->validate(['mailbox_id' => 'required|integer', 'limit' => 'nullable|integer|min:1|max:50']);
+        $data = $request->validate(['mailbox_id' => 'required|integer', 'limit' => 'nullable|integer|min:1|max:50', 'page' => 'nullable|integer|min:1|max:1000']);
         $mailbox = $this->mailbox($user, $data['mailbox_id']);
         $drafts = Draft::where('user_id', $user->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')
-            ->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->limit($data['limit'] ?? 20)->get();
+            ->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->orderBy('id')
+            ->paginate($data['limit'] ?? 20, ['*'], 'page', $data['page'] ?? 1);
 
-        return Response::structured(['mailbox_id' => $mailbox->id, 'notice' => MailPresenter::DRAFT_NOTICE, 'drafts' => $drafts->map(fn (Draft $draft): array => MailPresenter::draft($draft))->values()->all()]);
+        return Response::structured(['mailbox_id' => $mailbox->id, 'page' => $drafts->currentPage(), 'total' => $drafts->total(), 'has_more' => $drafts->hasMorePages(),
+            'notice' => MailPresenter::DRAFT_NOTICE, 'drafts' => $drafts->getCollection()->map(fn (Draft $draft): array => MailPresenter::draft($draft))->values()->all()]);
     }
 }

@@ -69,6 +69,7 @@ class SendDraftTool extends MailTool
                 'delivered' => 'The provider reported delivery.',
                 'uncertain' => 'The outcome is unknown. Do not send it again; the person can check Sent in WebMail.',
                 'queued' => 'The message is saved for sending. Do not send it again.',
+                'dispatching', 'sending' => 'Sending is still in progress. Do not send it again; the person can check Sent in WebMail.',
                 default => 'The provider did not accept the message. The person can review it in WebMail.',
             },
         ]);

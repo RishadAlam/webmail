@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Passport\Passport;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -171,6 +172,43 @@ class McpOAuthTest extends TestCase
 
         RateLimiter::increment('mcp-oauth-registered', 86400, 999);
         $this->register()->assertStatus(429);
+    }
+
+    public function test_tokens_from_a_refresh_that_raced_a_revocation_are_rejected(): void
+    {
+        $grant = $this->authorize();
+        $apps = app(McpApps::class);
+        app()->instance(McpApps::TOKEN_GENERATION, $apps->currentGeneration());
+        $apps->disconnect($this->member, $grant['client_id']);
+        DB::table('oauth_access_tokens')->insert(['id' => 'raced-token', 'user_id' => $this->member->id, 'client_id' => $grant['client_id'], 'scopes' => '["mcp:use"]',
+            'revoked' => false, 'created_at' => now(), 'updated_at' => now(), 'expires_at' => now()->addHour()]);
+        $apps->recordTokenGeneration('raced-token');
+
+        $this->assertFalse($apps->tokenIsCurrent($this->member->id, 'raced-token', $grant['client_id']));
+        app()->forgetInstance(McpApps::TOKEN_GENERATION);
+        $apps->recordTokenGeneration('later-token');
+        $this->assertTrue($apps->tokenIsCurrent($this->member->id, 'later-token', $grant['client_id']));
+        $this->assertTrue($apps->tokenIsCurrent($this->member->id, 'later-token', 'another-client'));
+    }
+
+    public function test_authorization_requires_s256(): void
+    {
+        $clientId = $this->register()->json('client_id');
+        $query = http_build_query(['client_id' => $clientId, 'redirect_uri' => self::REDIRECT, 'response_type' => 'code', 'scope' => 'mcp:use',
+            'state' => 's', 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'plain']);
+
+        $this->actingAs($this->member)->get('/oauth/authorize?'.$query)->assertStatus(400);
+    }
+
+    public function test_sign_in_resumes_consent_as_a_full_page(): void
+    {
+        $clientId = $this->register()->json('client_id');
+        $query = http_build_query(['client_id' => $clientId, 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256',
+            'redirect_uri' => self::REDIRECT, 'response_type' => 'code', 'scope' => 'mcp:use', 'state' => 's']);
+        $this->get('/oauth/authorize?'.$query)->assertRedirect('/login');
+
+        $this->post('/login', ['email' => $this->member->email, 'password' => 'password'], ['X-Inertia' => 'true'])
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', url('/oauth/authorize?'.$query));
     }
 
     public function test_one_refused_address_refuses_the_whole_registration(): void
@@ -338,6 +376,7 @@ class McpOAuthTest extends TestCase
             putenv('WEBMAIL_MCP_ENABLED='.$value);
             $_ENV['WEBMAIL_MCP_ENABLED'] = $_SERVER['WEBMAIL_MCP_ENABLED'] = $value;
         };
+        $registersRoutes = Passport::$registersRoutes;
         $set('false');
         try {
             $this->refreshApplication();
@@ -348,6 +387,7 @@ class McpOAuthTest extends TestCase
             $this->get('/settings/connected-apps')->assertNotFound();
         } finally {
             $set('true');
+            Passport::$registersRoutes = $registersRoutes;
         }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Responses;
 
 use App\Models\Mailbox;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 
@@ -32,6 +33,14 @@ final class PrivateLoginResponse implements LoginResponse, TwoFactorLoginRespons
             $target = '/admin';
         }
 
-        return $request->wantsJson() ? response()->json(['two_factor' => false]) : redirect($target);
+        if ($request->wantsJson()) {
+            return response()->json(['two_factor' => false]);
+        }
+        // Passport may approve at once and redirect to the app's site, which an Inertia request cannot follow.
+        if (str_starts_with($target, '/oauth/authorize') && $request->header('X-Inertia')) {
+            return Inertia::location(url($target));
+        }
+
+        return redirect($target);
     }
 }

@@ -61,6 +61,9 @@ class SearchMessagesTool extends MailTool
         try {
             $tokens = $this->search->parse($q);
             $searchFolder = collect($tokens)->firstWhere('operator', 'in')['value'] ?? null;
+            if ($searchFolder !== null && ! in_array($searchFolder, self::FOLDERS, true)) {
+                return Response::error('Drafts and scheduled sends are not messages. Use list-drafts.');
+            }
             if ($searchFolder !== null) {
                 if (isset($data['folder']) && $folder !== 'all' && $folder !== $searchFolder) {
                     return Response::error('The in: folder conflicts with the folder argument. Use folder "all" or remove in:.');
@@ -75,7 +78,7 @@ class SearchMessagesTool extends MailTool
         if (! empty($data['unread_only'])) {
             $query->where('is_read', false);
         }
-        if (! empty($data['label'])) {
+        if (isset($data['label']) && $data['label'] !== '') {
             $this->organization->retainLegacyLabels($mailbox);
             $wanted = mb_strtolower($data['label']);
             $label = $this->organization->labels($mailbox)->first(fn ($item) => mb_strtolower($item->name) === $wanted);

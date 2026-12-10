@@ -77,7 +77,7 @@ class MailPresenter
             'cc' => $draft->cc,
             'bcc' => $draft->bcc,
             'subject' => $draft->subject,
-            'body' => mb_substr($text, 0, self::BODY_LIMIT),
+            'body' => self::untrusted(mb_substr($text, 0, self::BODY_LIMIT)),
             'body_truncated' => mb_strlen($text) > self::BODY_LIMIT,
             'is_reply' => $draft->in_reply_to !== null,
             'send_at' => $draft->send_at?->toIso8601String(),
