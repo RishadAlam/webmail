@@ -27,25 +27,25 @@ OAuth 2.1 through Passport, as `laravel/mcp` expects.
 3. The user signs in with the normal WebMail login, including two-factor authentication, and approves the app on a WebMail consent page that names the app and the site it will return to.
 4. The client calls `/mcp/mail` with the access token. The route uses the `api` guard (`auth:api`), the `mcp:use` scope, the suspended-account check and a per-user rate limit.
 
-Lifetimes: access tokens 1 hour, refresh tokens 30 days. Disconnecting an app, suspending a member, an administrator's **Revoke sessions** and a password reset revoke the user's access and refresh tokens.
+Lifetimes: access tokens 1 hour, refresh tokens 30 days. Disconnecting an app, suspending a member, an administrator's **Revoke sessions**, a password change, and a forgotten-password reset revoke the user's access and refresh tokens. A new approval of an app starts with sending off again. `prompt=login` is ignored, so a link cannot sign the person out.
 
 Signing keys: `php artisan passport:keys` writes `storage/oauth-private.key` and `storage/oauth-public.key`. The release zip ships an empty `storage/` and the deploy never deletes it, so `deploy/cpanel-deploy.sh` creates the keys once when they are missing. Never commit them.
 
 ## Supported apps
 
-**Settings → Connected apps** shows the setup steps for each app below. Registration accepts these OAuth return addresses (`App\Mcp\McpClients`). The consent page names the destination from this list, never from the name an app gives itself.
+**Settings → Connected apps** shows the setup steps for each app below. Registration accepts exactly these OAuth return addresses, not every path on the same site, because hosts such as googleusercontent.com and vscode.dev serve other tenants' callbacks too (`App\Mcp\McpClients`, checked by `ValidateMcpRedirectUris` before the package's own check). Registration is limited to 10 a minute per IP and 200 a day in total. The consent page names the destination from this list, never from the name an app gives itself.
 
-| App                           | Return address WebMail accepts                                                                                                               | Source                                                                              |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Claude (web, desktop, mobile) | `https://claude.ai/…`, `https://claude.com/…`                                                                                                | [Claude connector auth](https://claude.com/docs/connectors/building/authentication) |
-| Claude Code                   | `http://localhost:<port>/…`                                                                                                                  | same                                                                                |
-| ChatGPT                       | `https://chatgpt.com/…` (`connector_platform_oauth_redirect` or `connector/oauth/<id>`)                                                      | [OpenAI auth](https://developers.openai.com/apps-sdk/build/auth)                    |
-| Codex CLI and IDE extension   | `http://127.0.0.1:<port>/…`, `http://localhost:<port>/…`                                                                                     | [Codex MCP](https://developers.openai.com/codex/mcp)                                |
-| Gemini app                    | `https://oauth-redirect.googleusercontent.com/…` and its `-sandbox` and `-test` hosts                                                        | [Gemini Connected Apps](https://support.google.com/gemini/answer/17209137)          |
-| Gemini CLI                    | `http://localhost:7777/oauth/callback`                                                                                                       | [Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/)                      |
-| VS Code                       | `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect`, `http://127.0.0.1:33418`                                              | [VS Code MCP](https://code.visualstudio.com/api/extension-guides/mcp)               |
-| Cursor                        | `cursor://anysphere.cursor-mcp/oauth/callback`, `http://localhost:8787/callback`, `https://www.cursor.com/…`                                 | Cursor forum reports; no official page found                                        |
-| Other apps                    | Loopback works as is. An administrator adds HTTPS origins to `WEBMAIL_MCP_REDIRECT_DOMAINS` and app schemes to `WEBMAIL_MCP_CUSTOM_SCHEMES`. |                                                                                     |
+| App                           | Return address WebMail accepts                                                                                                               | Source                                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Claude (web, desktop, mobile) | `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`                                                        | [Claude connector auth](https://claude.com/docs/connectors/building/authentication)                               |
+| Claude Code                   | `http://localhost:<port>/…`                                                                                                                  | same                                                                                                              |
+| ChatGPT                       | `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/<id>`                                          | [OpenAI auth](https://developers.openai.com/apps-sdk/build/auth)                                                  |
+| Codex CLI and IDE extension   | `http://127.0.0.1:<port>/…`, `http://localhost:<port>/…`                                                                                     | [Codex MCP](https://developers.openai.com/codex/mcp)                                                              |
+| Gemini app                    | `https://oauth-redirect.googleusercontent.com/r/user_bound_<id>` (also `/a/`, and the `-sandbox` and `-test` hosts)                          | [Gemini Connected Apps](https://support.google.com/gemini/answer/17209137); the path comes from developer reports |
+| Gemini CLI                    | `http://localhost:7777/oauth/callback`                                                                                                       | [Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/)                                                    |
+| VS Code                       | `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect`, `http://127.0.0.1:33418`                                              | [VS Code MCP](https://code.visualstudio.com/api/extension-guides/mcp)                                             |
+| Cursor                        | `cursor://anysphere.cursor-mcp/oauth/callback`, `http://localhost:8787/callback`, `https://www.cursor.com/agents/mcp/oauth/callback`         | Cursor forum reports; no official page found                                                                      |
+| Other apps                    | Loopback works as is. An administrator adds HTTPS origins to `WEBMAIL_MCP_REDIRECT_DOMAINS` and app schemes to `WEBMAIL_MCP_CUSTOM_SCHEMES`. |                                                                                                                   |
 
 Vendors change these addresses and menus. When an app reports an invalid redirect URI, compare the URI it sends with this table. The setup steps in the app follow each vendor's documentation as of December 2026. Google limits custom apps in the Gemini app to some countries and adult accounts. ChatGPT needs developer mode, which depends on the plan.
 
@@ -53,18 +53,18 @@ Any account on a hosted app can register its own client. So a stranger could sen
 
 ## Tools
 
-| Tool              | Changes data | Notes                                                                                                                                                                                                   |
-| ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list-mailboxes`  | no           | Mailboxes the user can open, whether they can send, sender addresses, labels, unread Inbox count                                                                                                        |
-| `search-messages` | no           | Same search syntax as the web UI (`from:`, `subject:`, `is:unread`, `in:`, …), folder, label, unread filter, pagination; at most 50 a page                                                              |
-| `read-thread`     | no           | Up to 30 messages of a conversation, oldest first, as plain text. Does not mark mail as read                                                                                                            |
-| `read-message`    | no           | One message as plain text with attachment metadata                                                                                                                                                      |
-| `update-messages` | yes          | Archive, move to Inbox, Trash, Spam, read/unread, star, important, add or remove a label. Same rules and undo record as the web UI                                                                      |
-| `list-drafts`     | no           | The user's editable and scheduled drafts in a mailbox                                                                                                                                                   |
-| `create-draft`    | yes          | New message, reply, reply-all or forward. Plain-text body; HTML is escaped                                                                                                                              |
-| `update-draft`    | yes          | Changes recipients, subject, body or sender address. Needs the draft's current `version`                                                                                                                |
-| `delete-draft`    | yes          | Only editable drafts                                                                                                                                                                                    |
-| `send-draft`      | yes          | Needs the app's send switch, the draft's current `version`, an authorized sender address and the shared quota. Same `DeliveryService` path as the web UI, so held, accepted and uncertain stay separate |
+| Tool              | Changes data | Notes                                                                                                                                                                                                                                               |
+| ----------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list-mailboxes`  | no           | Mailboxes the user can open, whether they can send, sender addresses, labels, unread Inbox count                                                                                                                                                    |
+| `search-messages` | no           | Same search syntax as the web UI (`from:`, `subject:`, `is:unread`, `in:`, …), folder, label, unread filter, pagination; at most 50 a page                                                                                                          |
+| `read-thread`     | no           | Up to 30 messages of a conversation, oldest first, as plain text. Does not mark mail as read                                                                                                                                                        |
+| `read-message`    | no           | One message as plain text with attachment metadata                                                                                                                                                                                                  |
+| `update-messages` | yes          | Archive, move to Inbox, Trash, Spam, read/unread, star, important, add or remove a label. Same rules as the web UI. There is no undo through the tools                                                                                              |
+| `list-drafts`     | no           | The user's editable and scheduled drafts in a mailbox                                                                                                                                                                                               |
+| `create-draft`    | yes          | New message, reply, reply-all or forward. Plain-text body; HTML is escaped                                                                                                                                                                          |
+| `update-draft`    | yes          | Changes recipients, subject, body or sender address. Needs the draft's current `version`                                                                                                                                                            |
+| `delete-draft`    | yes          | Only unsent drafts (draft or held). Scheduled sends are cancelled in WebMail                                                                                                                                                                        |
+| `send-draft`      | yes          | Needs the app's send switch, the draft's current `version`, an authorized sender address and the shared quota. Same `DeliveryService` path as the web UI, so held, accepted and uncertain stay separate. At most 5 a minute and 20 a day per person |
 
 Draft, organize and send logic lives in services (`App\Services\Drafts`, `App\Services\MailActions`, `DeliveryService`) that the web controllers and the MCP tools both call, so quotas, sender checks, version checks and locks are the same.
 
@@ -76,7 +76,9 @@ Mail is written by strangers and may contain text aimed at the AI client. The se
 - caps each message body at 20,000 characters and says when it truncated;
 - never follows links, loads images or fetches anything on behalf of a message;
 - marks `send-draft`, `delete-draft` and `update-messages` as destructive so clients ask the person before running them;
-- keeps sending behind the per-app switch, which an email cannot turn on.
+- keeps sending behind the per-app switch, which an email cannot turn on, and caps it at 20 a day.
+
+The remaining risk: once a person allows sending, an injected email can still lead a careless AI app to forward mail. The client's own tool approval and the daily cap limit this; WebMail cannot confirm each send itself yet. Allow sending only for apps that ask before every send.
 
 ## Records
 

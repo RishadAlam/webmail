@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mcp\McpClients;
 use App\Models\Address;
 use App\Models\Mailbox;
 use App\Models\User;
 use App\Services\AdminMailboxes;
+use App\Services\McpApps;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -123,14 +125,75 @@ class McpOAuthTest extends TestCase
         $this->register($redirect)->assertCreated()->assertJsonPath('token_endpoint_auth_method', 'none');
     }
 
-    public function test_registration_refuses_unknown_sites_and_schemes(): void
+    /** @return array<string, array{string}> */
+    public static function refusedRedirects(): array
     {
-        $this->register('https://evil.example/callback')->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
-        $this->register('https://claude.ai.evil.example/callback')->assertStatus(400);
-        $this->register('https://chatgpt.com.evil.example/callback')->assertStatus(400);
-        $this->register('vscode://vscode.github-authentication/did-authenticate')->assertStatus(400);
-        $this->register('*')->assertStatus(400);
+        return [
+            'unknown site' => ['https://evil.example/callback'],
+            'look-alike host' => ['https://claude.ai.evil.example/callback'],
+            'other path on claude.ai' => ['https://claude.ai/some/other/page'],
+            'other path on chatgpt.com' => ['https://chatgpt.com/share/abc'],
+            'any Google project redirect' => ['https://oauth-redirect.googleusercontent.com/r/attacker-project'],
+            'other path on vscode.dev' => ['https://vscode.dev/github/attacker/repo'],
+            'other path on cursor.com' => ['https://www.cursor.com/blog'],
+            'unlisted app scheme' => ['vscode://vscode.github-authentication/did-authenticate'],
+            'credentials in loopback' => ['http://user:pass@localhost/callback'],
+            'wildcard' => ['*'],
+        ];
+    }
+
+    #[DataProvider('refusedRedirects')]
+    public function test_registration_refuses_unknown_sites_and_paths(string $redirect): void
+    {
+        $this->register($redirect)->assertStatus(400)->assertJsonPath('error', 'invalid_redirect_uri');
         $this->assertDatabaseCount('oauth_clients', 0);
+    }
+
+    public function test_one_refused_address_refuses_the_whole_registration(): void
+    {
+        $this->postJson('/oauth/register', ['client_name' => 'Mixed', 'redirect_uris' => [self::REDIRECT, 'https://oauth-redirect.googleusercontent.com/r/attacker-project']])
+            ->assertStatus(400);
+        $this->assertDatabaseCount('oauth_clients', 0);
+    }
+
+    public function test_extra_schemes_cannot_widen_to_web_schemes(): void
+    {
+        $this->assertSame(['cursor', 'vscode'], McpClients::customSchemes('https, vscode, javascript,data, *'));
+        $this->assertSame(['https://apps.example.org'], McpClients::origins('https://apps.example.org, http://plain.example.org, https://x.example.org/path, *'));
+    }
+
+    public function test_a_new_approval_starts_with_sending_off(): void
+    {
+        $grant = $this->authorize();
+        app(McpApps::class)->setSend($this->member, $grant['client_id'], true);
+
+        $query = http_build_query(['client_id' => $grant['client_id'], 'redirect_uri' => self::REDIRECT, 'response_type' => 'code', 'scope' => 'mcp:use',
+            'state' => 's', 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256', 'prompt' => 'consent']);
+        $this->actingAs($this->member)->get('/oauth/authorize?'.$query)->assertOk();
+
+        $this->assertFalse(app(McpApps::class)->canSend($this->member, $grant['client_id']));
+    }
+
+    public function test_prompt_login_does_not_sign_the_person_out(): void
+    {
+        $clientId = $this->register()->json('client_id');
+        $query = http_build_query(['client_id' => $clientId, 'redirect_uri' => self::REDIRECT, 'response_type' => 'code', 'scope' => 'mcp:use',
+            'state' => 's', 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256', 'prompt' => 'login']);
+
+        $this->actingAs($this->member)->get('/oauth/authorize?'.$query)->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('oauth/authorize'));
+        $this->assertAuthenticatedAs($this->member);
+    }
+
+    public function test_forgotten_password_recovery_ends_app_access(): void
+    {
+        $grant = $this->authorize();
+        auth()->guard('web')->logout();
+
+        $this->withSession(['webmail.reset_user' => ['id' => $this->member->id, 'until' => now()->addMinutes(10)->timestamp]])
+            ->post('/reset-password', ['password' => 'fictional-recovered-pass', 'password_confirmation' => 'fictional-recovered-pass'])
+            ->assertRedirect();
+        $this->mcp($grant['access_token'], 'tools/list')->assertUnauthorized();
     }
 
     public function test_consent_names_the_real_destination_and_allows_its_scheme(): void

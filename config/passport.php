@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\StripOAuthLoginPrompt;
+
 return [
 
     /*
@@ -15,7 +17,7 @@ return [
 
     'guard' => 'web',
 
-    'middleware' => [],
+    'middleware' => [StripOAuthLoginPrompt::class],
 
     /*
     |--------------------------------------------------------------------------

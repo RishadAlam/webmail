@@ -6,6 +6,7 @@ use App\Http\Middleware\PrivateResponse;
 use App\Mcp\McpClients;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Vite;
 use Inertia\Inertia;
 use Laravel\Passport\Client;
@@ -24,6 +25,8 @@ class McpConsentResponse
         if ($request->header('X-Inertia')) {
             return Inertia::location($request->fullUrl());
         }
+        // A new approval starts with sending off, even if an earlier connection of this app had it on.
+        DB::table('mcp_app_permissions')->where('user_id', $user->id)->where('client_id', $client->getKey())->update(['can_send' => false, 'updated_at' => now()]);
         $redirect = (string) $request->query('redirect_uri', $client->redirect_uris[0] ?? '');
         $response = Inertia::render('oauth/authorize', [
             'client' => ['id' => (string) $client->getKey(), 'name' => $client->name, 'destination' => McpClients::destination($redirect)],

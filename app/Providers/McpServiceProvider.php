@@ -28,7 +28,7 @@ class McpServiceProvider extends ServiceProvider
 
         RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(120)->by('mcp:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('mcp-oauth', fn (Request $request) => $request->isMethod('POST')
-            ? Limit::perMinute(10)->by('mcp-oauth-post:'.$request->ip())
+            ? [Limit::perMinute(10)->by('mcp-oauth-post:'.$request->ip()), Limit::perDay(200)->by('mcp-oauth-registrations')]
             : Limit::perMinute(60)->by('mcp-oauth:'.$request->ip()));
     }
 }

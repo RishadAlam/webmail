@@ -33,6 +33,10 @@ return [
 
     'custom_schemes' => McpClients::customSchemes((string) env('WEBMAIL_MCP_CUSTOM_SCHEMES', '')),
 
+    // WebMail's own registration check (App\Http\Middleware\ValidateMcpRedirectUris) also allows these.
+    'extra_redirect_origins' => McpClients::origins((string) env('WEBMAIL_MCP_REDIRECT_DOMAINS', '')),
+    'extra_custom_schemes' => array_values(array_diff(McpClients::customSchemes((string) env('WEBMAIL_MCP_CUSTOM_SCHEMES', '')), array_keys(McpClients::SCHEMES))),
+
     /*
     |--------------------------------------------------------------------------
     | Authorization Server

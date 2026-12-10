@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\MailPresenter;
 use App\Models\User;
 use App\Services\Drafts;
+use App\Services\McpApps;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -20,7 +21,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 #[IsOpenWorld(false)]
 class UpdateDraftTool extends MailTool
 {
-    public function __construct(private Drafts $drafts) {}
+    public function __construct(private Drafts $drafts, private McpApps $apps) {}
 
     public function schema(JsonSchema $schema): array
     {
@@ -49,6 +50,10 @@ class UpdateDraftTool extends MailTool
             'from_email' => 'nullable|email:rfc',
         ]);
         $draft = $this->draft($user, $data['draft_id']);
+        $body = isset($data['body']) ? MailPresenter::bodyHtml($data['body']) : null;
+        if ($body !== null && strlen($body) > MailPresenter::BODY_BYTES) {
+            return Response::error(MailPresenter::BODY_TOO_LONG);
+        }
         $saved = $this->drafts->update($user, $draft, [
             'version' => (int) $data['version'],
             'from_email' => isset($data['from_email']) ? strtolower($data['from_email']) : $draft->from_email,
@@ -56,9 +61,11 @@ class UpdateDraftTool extends MailTool
             'cc' => isset($data['cc']) ? array_values($data['cc']) : $draft->cc,
             'bcc' => isset($data['bcc']) ? array_values($data['bcc']) : $draft->bcc,
             'subject' => $data['subject'] ?? $draft->subject,
-            'body' => isset($data['body']) ? MailPresenter::bodyHtml($data['body']) : $draft->body,
+            'body' => $body ?? $draft->body,
         ]);
 
-        return Response::structured(['draft' => MailPresenter::draft($saved)]);
+        $this->apps->audit($user, 'mcp.draft_updated', $this->clientId($user), 'draft:'.$saved->id);
+
+        return Response::structured(['notice' => MailPresenter::DRAFT_NOTICE, 'draft' => MailPresenter::draft($saved)]);
     }
 }

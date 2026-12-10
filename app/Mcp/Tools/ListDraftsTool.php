@@ -37,6 +37,6 @@ class ListDraftsTool extends MailTool
         $drafts = Draft::where('user_id', $user->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')
             ->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->limit($data['limit'] ?? 20)->get();
 
-        return Response::structured(['mailbox_id' => $mailbox->id, 'drafts' => $drafts->map(fn (Draft $draft): array => MailPresenter::draft($draft))->values()->all()]);
+        return Response::structured(['mailbox_id' => $mailbox->id, 'notice' => MailPresenter::DRAFT_NOTICE, 'drafts' => $drafts->map(fn (Draft $draft): array => MailPresenter::draft($draft))->values()->all()]);
     }
 }

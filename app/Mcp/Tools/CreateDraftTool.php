@@ -63,12 +63,16 @@ class CreateDraftTool extends MailTool
             'from_email' => isset($data['from_email']) ? strtolower($data['from_email']) : null,
         ], fn (mixed $value): bool => $value !== null);
         $body = trim((string) ($data['body'] ?? ''));
+        $lead = $body !== '' ? MailPresenter::bodyHtml($body) : null;
+        if ($lead !== null && strlen($lead) > MailPresenter::BODY_BYTES) {
+            return Response::error(MailPresenter::BODY_TOO_LONG);
+        }
         $draft = $this->drafts->create($user, $mailbox, [
             'reply_to' => $data['reply_to_message_id'] ?? null,
             'mode' => isset($data['reply_to_message_id']) ? ($data['mode'] ?? 'reply') : null,
-        ], $body !== '' ? MailPresenter::bodyHtml($body) : null, $overrides);
+        ], $lead, $overrides);
         $this->apps->audit($user, 'mcp.draft_created', $this->clientId($user), 'draft:'.$draft->id);
 
-        return Response::structured(['draft' => MailPresenter::draft($draft), 'next' => 'Show the person the recipients, subject and body. Send only after they confirm, with send-draft and this version.']);
+        return Response::structured(['notice' => MailPresenter::DRAFT_NOTICE, 'draft' => MailPresenter::draft($draft), 'next' => 'Show the person the recipients, subject and body. Send only after they confirm, with send-draft and this version.']);
     }
 }
