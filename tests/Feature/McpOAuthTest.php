@@ -174,21 +174,15 @@ class McpOAuthTest extends TestCase
         $this->register()->assertStatus(429);
     }
 
-    public function test_tokens_from_a_refresh_that_raced_a_revocation_are_rejected(): void
+    public function test_refresh_after_disconnect_is_refused(): void
     {
         $grant = $this->authorize();
-        $apps = app(McpApps::class);
-        app()->instance(McpApps::TOKEN_GENERATION, $apps->currentGeneration());
-        $apps->disconnect($this->member, $grant['client_id']);
-        DB::table('oauth_access_tokens')->insert(['id' => 'raced-token', 'user_id' => $this->member->id, 'client_id' => $grant['client_id'], 'scopes' => '["mcp:use"]',
-            'revoked' => false, 'created_at' => now(), 'updated_at' => now(), 'expires_at' => now()->addHour()]);
-        $apps->recordTokenGeneration('raced-token');
+        app(McpApps::class)->disconnect($this->member, $grant['client_id']);
+        $this->app['auth']->forgetGuards();
 
-        $this->assertFalse($apps->tokenIsCurrent($this->member->id, 'raced-token', $grant['client_id']));
-        app()->forgetInstance(McpApps::TOKEN_GENERATION);
-        $apps->recordTokenGeneration('later-token');
-        $this->assertTrue($apps->tokenIsCurrent($this->member->id, 'later-token', $grant['client_id']));
-        $this->assertTrue($apps->tokenIsCurrent($this->member->id, 'later-token', 'another-client'));
+        $this->postJson('/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $grant['refresh_token'], 'client_id' => $grant['client_id']])
+            ->assertStatus(400);
+        $this->assertSame(1, DB::table('mcp_token_lock')->count());
     }
 
     public function test_authorization_requires_s256(): void

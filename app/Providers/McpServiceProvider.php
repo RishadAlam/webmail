@@ -3,14 +3,11 @@
 namespace App\Providers;
 
 use App\Http\Responses\McpConsentResponse;
-use App\Services\McpApps;
 use Carbon\CarbonInterval;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Passport\Events\AccessTokenCreated;
 use Laravel\Passport\Passport;
 
 class McpServiceProvider extends ServiceProvider
@@ -27,7 +24,6 @@ class McpServiceProvider extends ServiceProvider
     {
         Passport::tokensExpireIn(CarbonInterval::hour());
         Passport::refreshTokensExpireIn(CarbonInterval::days(30));
-        Event::listen(AccessTokenCreated::class, fn (AccessTokenCreated $event) => app(McpApps::class)->recordTokenGeneration($event->tokenId));
         Passport::authorizationView(fn (array $parameters) => app(McpConsentResponse::class)($parameters));
 
         RateLimiter::for('mcp-ip', fn (Request $request) => Limit::perMinute(240)->by('mcp-ip:'.self::client($request)));

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\McpApps;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class HardenPassportRoutes
@@ -23,7 +24,11 @@ class HardenPassportRoutes
             }
         }
         if ($request->routeIs('passport.token')) {
-            app()->instance(McpApps::TOKEN_GENERATION, app(McpApps::class)->currentGeneration());
+            return DB::transaction(function () use ($request, $next): Response {
+                app(McpApps::class)->lockTokens();
+
+                return $next($request);
+            });
         }
 
         return $next($request);
