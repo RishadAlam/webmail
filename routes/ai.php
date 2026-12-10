@@ -1,0 +1,17 @@
+<?php
+
+use App\Http\Middleware\ActiveUser;
+use App\Http\Middleware\PrivateResponse;
+use App\Mcp\Servers\MailServer;
+use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
+use Laravel\Passport\Http\Middleware\CheckToken;
+
+if (! config('webmail.mcp_enabled')) {
+    return;
+}
+
+Route::middleware('throttle:mcp-oauth')->group(fn () => Mcp::oauthRoutes());
+
+Mcp::web('/mcp/mail', MailServer::class)
+    ->middleware([PrivateResponse::class, 'auth:api', CheckToken::using('mcp:use'), ActiveUser::class, 'throttle:mcp']);

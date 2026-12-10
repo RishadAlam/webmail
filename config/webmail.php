@@ -22,4 +22,5 @@ return [
     'worker_secret' => env('INGRESS_SECRET'),
     'sending_enabled' => (bool) env('EXTERNAL_SENDING_ENABLED', false),
     'domain' => env('MAIL_DOMAIN', 'webmail.test'),
+    'mcp_enabled' => (bool) env('WEBMAIL_MCP_ENABLED', false),
 ];

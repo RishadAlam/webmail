@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, type PropsWithChildren } from 'react';
 import { useCurrentUrl } from '@/hooks/use-current-url';
@@ -38,6 +38,17 @@ const sidebarNavItems: NavItem[] = [
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
+    const mcpEnabled = Boolean(usePage().props.mcp_enabled);
+    const navItems = mcpEnabled
+        ? [
+              ...sidebarNavItems,
+              {
+                  title: 'Connected apps',
+                  href: '/settings/connected-apps',
+                  icon: null,
+              },
+          ]
+        : sidebarNavItems;
     const navigation = useMailNavigation();
     const tabs = useRef<HTMLElement>(null);
     useEffect(() => {
@@ -60,7 +71,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                 <h1 className="settings-title">Settings</h1>
             </div>
             <nav ref={tabs} className="settings-tabs" aria-label="Settings">
-                {sidebarNavItems.map((item, index) => (
+                {navItems.map((item, index) => (
                     <Link
                         key={`${toUrl(item.href)}-${index}`}
                         href={item.href}

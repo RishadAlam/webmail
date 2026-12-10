@@ -16,6 +16,15 @@ class Message extends Model
 
     protected $hidden = ['raw_mime', 'body_html', 'reply_to'];
 
+    /** HTML-only mail imported before HtmlText kept raw entities in its stored text. */
+    public function plainText(): string
+    {
+        $text = (string) $this->body_text;
+
+        return $this->body_html && preg_match('/&(#\d+|#x[0-9a-f]+|[a-z]+);/i', $text)
+            ? html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8') : $text;
+    }
+
     protected function casts(): array
     {
         return ['to' => 'array', 'cc' => 'array', 'reply_to' => 'array', 'labels' => 'array', 'is_read' => 'boolean', 'starred' => 'boolean',

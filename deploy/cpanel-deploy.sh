@@ -127,6 +127,8 @@ main() {
   # The cached package, config and route files can name classes that the new release removed.
   rm -f bootstrap/cache/*.php
   "$PHP_BIN" artisan view:clear --no-interaction
+  # OAuth signing keys for the MCP server live in storage/, which releases never replace.
+  [ -f storage/oauth-private.key ] || "$PHP_BIN" artisan passport:keys --no-interaction
   "$PHP_BIN" artisan webmail:check-production --no-interaction
   # The plan goes to deploy.log before it runs. On an empty database, status has no table to read.
   "$PHP_BIN" artisan migrate:status --no-interaction || echo "migrate:status: no migration table yet"

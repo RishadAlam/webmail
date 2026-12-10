@@ -13,6 +13,7 @@ use App\Services\AdminMailboxes;
 use App\Services\ConnectionConfiguration;
 use App\Services\ImportIncidents;
 use App\Services\MailDomains;
+use App\Services\McpApps;
 use App\Services\RecipientDirectory;
 use App\Services\UsageService;
 use Illuminate\Http\Request;
@@ -89,6 +90,7 @@ class AdminController extends Controller
             $user->forceFill(['active' => $data['active']]);
             if (! $data['active']) {
                 $user->setRememberToken(Str::random(60));
+                app(McpApps::class)->revokeAll($user->id);
             }
             $user->save();
             DB::connection(config('session.connection'))->table(config('session.table'))->where('user_id', $user->id)->delete();

@@ -23,6 +23,9 @@ final class PrivateLoginResponse implements LoginResponse, TwoFactorLoginRespons
                 $query = parse_url($intended, PHP_URL_QUERY);
                 $target = $path.($query ? '?'.$query : '');
             }
+        } elseif ($path === '/oauth/authorize' && config('webmail.mcp_enabled')) {
+            $query = parse_url($intended, PHP_URL_QUERY);
+            $target = $path.($query ? '?'.$query : '');
         } elseif (in_array($path, ['/settings/profile', '/settings/security', '/settings/appearance'], true)) {
             $target = $path;
         } elseif ($path === '/admin' && in_array($request->user()->role, ['owner', 'admin'], true) && $request->session()->get('webmail.mfa_user') === $request->user()->id) {
