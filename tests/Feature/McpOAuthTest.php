@@ -10,6 +10,7 @@ use App\Services\AdminMailboxes;
 use App\Services\McpApps;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -159,6 +160,17 @@ class McpOAuthTest extends TestCase
 
         $this->assertDatabaseMissing('oauth_clients', ['id' => $unused]);
         $this->assertDatabaseHas('oauth_clients', ['id' => $grant['client_id']]);
+    }
+
+    public function test_only_successful_registrations_count_toward_the_daily_ceiling(): void
+    {
+        $this->register('https://evil.example/callback')->assertStatus(400);
+        $this->assertSame(0, RateLimiter::attempts('mcp-oauth-registered'));
+        $this->register()->assertCreated();
+        $this->assertSame(1, RateLimiter::attempts('mcp-oauth-registered'));
+
+        RateLimiter::increment('mcp-oauth-registered', 86400, 999);
+        $this->register()->assertStatus(429);
     }
 
     public function test_one_refused_address_refuses_the_whole_registration(): void

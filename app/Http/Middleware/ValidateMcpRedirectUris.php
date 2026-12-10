@@ -6,10 +6,16 @@ use App\Mcp\McpClients;
 use App\Services\McpApps;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 class ValidateMcpRedirectUris
 {
+    // Counts only successful registrations, so invalid requests cannot use up the ceiling.
+    private const REGISTERED = 'mcp-oauth-registered';
+
+    private const DAILY_REGISTRATIONS = 1000;
+
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->routeIs('mcp.oauth.register')) {
@@ -30,8 +36,15 @@ class ValidateMcpRedirectUris
             }
         }
 
+        if (RateLimiter::tooManyAttempts(self::REGISTERED, self::DAILY_REGISTRATIONS)) {
+            return response()->json(['error' => 'temporarily_unavailable', 'error_description' => 'Too many apps registered today. Try again tomorrow.'], 429);
+        }
         app(McpApps::class)->pruneUnusedClients();
+        $response = $next($request);
+        if ($response->getStatusCode() === 201) {
+            RateLimiter::hit(self::REGISTERED, 86400);
+        }
 
-        return $next($request);
+        return $response;
     }
 }

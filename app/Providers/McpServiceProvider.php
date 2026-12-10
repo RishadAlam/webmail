@@ -28,7 +28,16 @@ class McpServiceProvider extends ServiceProvider
 
         RateLimiter::for('mcp', fn (Request $request) => Limit::perMinute(120)->by('mcp:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('mcp-oauth', fn (Request $request) => $request->isMethod('POST')
-            ? [Limit::perMinute(10)->by('mcp-oauth-post:'.$request->ip()), Limit::perDay(50)->by('mcp-oauth-post-day:'.$request->ip())]
-            : Limit::perMinute(60)->by('mcp-oauth:'.$request->ip()));
+            ? [Limit::perMinute(10)->by('mcp-oauth-post:'.self::client($request)), Limit::perDay(50)->by('mcp-oauth-post-day:'.self::client($request))]
+            : Limit::perMinute(60)->by('mcp-oauth:'.self::client($request)));
+    }
+
+    // One IPv6 host usually controls a whole /64, so it counts as one client.
+    private static function client(Request $request): string
+    {
+        $ip = (string) $request->ip();
+        $packed = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? inet_pton($ip) : false;
+
+        return $packed !== false ? bin2hex(substr($packed, 0, 8)).'::/64' : $ip;
     }
 }
