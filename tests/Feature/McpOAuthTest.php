@@ -149,6 +149,18 @@ class McpOAuthTest extends TestCase
         $this->assertDatabaseCount('oauth_clients', 0);
     }
 
+    public function test_registrations_never_approved_are_pruned_after_a_day(): void
+    {
+        $unused = $this->register()->json('client_id');
+        $grant = $this->authorize();
+        DB::table('oauth_clients')->update(['created_at' => now()->subDays(2)]);
+
+        $this->register('http://localhost:5000/callback')->assertCreated();
+
+        $this->assertDatabaseMissing('oauth_clients', ['id' => $unused]);
+        $this->assertDatabaseHas('oauth_clients', ['id' => $grant['client_id']]);
+    }
+
     public function test_one_refused_address_refuses_the_whole_registration(): void
     {
         $this->postJson('/oauth/register', ['client_name' => 'Mixed', 'redirect_uris' => [self::REDIRECT, 'https://oauth-redirect.googleusercontent.com/r/attacker-project']])

@@ -64,6 +64,17 @@ class McpApps
         DB::table('mcp_app_permissions')->where('user_id', $userId)->delete();
     }
 
+    // Registration is open by design, so apps that never got an approval are removed instead of capping registrations for everyone.
+    public function pruneUnusedClients(): int
+    {
+        $stale = DB::table('oauth_clients as clients')->whereNull('clients.owner_id')->where('clients.created_at', '<', now()->subDay())
+            ->whereNotExists(fn ($query) => $query->from('oauth_access_tokens')->whereColumn('oauth_access_tokens.client_id', 'clients.id'))
+            ->whereNotExists(fn ($query) => $query->from('oauth_auth_codes')->whereColumn('oauth_auth_codes.client_id', 'clients.id'))
+            ->orderBy('clients.created_at')->limit(500)->pluck('clients.id');
+
+        return $stale->isEmpty() ? 0 : DB::table('oauth_clients')->whereIn('id', $stale)->delete();
+    }
+
     public function audit(User $user, string $action, ?string $clientId, ?string $subject = null): void
     {
         $target = trim('oauth-client:'.($clientId ?? 'unknown').' '.($subject ?? ''));

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Mcp\McpClients;
+use App\Services\McpApps;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,6 +29,8 @@ class ValidateMcpRedirectUris
                 ], 400);
             }
         }
+
+        app(McpApps::class)->pruneUnusedClients();
 
         return $next($request);
     }
