@@ -12,7 +12,7 @@ The tests use fictional mail and no live provider credentials; provider success 
 ## Mail MCP server live check — December 10, 2026
 
 - `v0.1.16` deployed at 10:28:14 UTC after a database backup. All seven migrations ran, and the OAuth keys were created and checked. `WEBMAIL_MCP_ENABLED=true` was then set on the server.
-- Claude Code 2.1.332 on the owner's machine registered through dynamic client registration with a loopback callback, showed the consent page ("Claude Code (webmail)", returning to "an app on this computer", sending off) and was approved. `claude mcp get webmail` reports Connected. A read-only `list-mailboxes` call returned 10 tools and 2 mailboxes; no message content was read.
+- Claude Code 2.1.332 on the owner's machine registered through dynamic client registration with a loopback callback, showed the consent page ("Claude Code (webmail)", returning to "an app on this computer", sending off) and was approved. `claude mcp get webmail` reports Connected. Tool discovery listed 10 tools, and a read-only `list-mailboxes` call returned 2 mailboxes; no message content was read.
 - Not checked live: ChatGPT, Gemini, VS Code and Cursor.
 
 ## Mail MCP server for AI apps — December 10, 2026
