@@ -4,6 +4,12 @@
 
 The tests use fictional mail and no live provider credentials; provider success in them is simulated or based on fictional HTTP contracts. Since November 28 one owner-approved live installation exists (below). No R2 activation, paid service, overage or artificial keep-alive was used. The PHP host is the owner's cPanel account; shared hosting remains a limited pilot without a business-mail availability guarantee.
 
+## Replies stay in their conversation — December 10, 2026
+
+- **What:** replies to sent mail started a new conversation. Incoming mail was threaded only by `In-Reply-To`, compared without angle brackets, while sent mail and its provider Message-ID (Resend sends through Amazon SES, which sets its own) are stored with them. A reply that matched only through `References` was split too. Import now tries `In-Reply-To`, then every `References` ID from newest to oldest, against both stored IDs in either form, and stores new IDs as `<id>`. Replies WebMail sends carry a bracketed `In-Reply-To` and a `References` chain of the conversation (`App\Services\MailThreads`, `App\Support\MessageId`).
+- **Repair:** migration `2026_12_10_000003_rejoin_split_reply_threads` re-reads incoming mail with the new rules, merges conversations that were split (messages and drafts), and stores existing IDs as `<id>`. It changes no message content.
+- **Checks:** `MailThreadingTest` (5 tests; 4 fail on the old code). It and the related import and send tests (36) pass on MySQL 8.4 and SQLite.
+
 ## Sign-out no longer freezes without a push service — December 10, 2026
 
 - **What:** signing out called the push API (`pushManager.getSubscription()`) on every device. Where no push service runs, as in Playwright's Linux WebKit, that call blocks the page, so **Sign out** froze. This was the WebKit e2e failure on `main` since December 6. Sign-out now uses the push API only on a device with linked notifications or granted notification permission. It looks the registration up with `getRegistration()` instead of waiting on `serviceWorker.ready`, which never settles without an active worker, and stops waiting for the push service after 3 seconds.

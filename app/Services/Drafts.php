@@ -8,6 +8,7 @@ use App\Models\DraftAttachment;
 use App\Models\Mailbox;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\MessageId;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -47,7 +48,7 @@ class Drafts
             }
             if (! $forward) {
                 $fields['thread_id'] = $message->thread_id;
-                $fields['in_reply_to'] = $message->provider_message_id ?? $message->message_id;
+                $fields['in_reply_to'] = MessageId::normalize($message->provider_message_id ?? $message->message_id);
             }
         }
 

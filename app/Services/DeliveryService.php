@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\SendIntent;
 use App\Models\User;
 use App\Providers\Mail\OutboundMailProvider;
+use App\Support\MessageId;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -78,8 +79,9 @@ class DeliveryService
             if ($draft->bcc) {
                 $payload['bcc'] = $draft->bcc;
             }
-            if ($draft->in_reply_to) {
-                $payload['headers'] = ['In-Reply-To' => $draft->in_reply_to, 'References' => $draft->in_reply_to];
+            $inReplyTo = MessageId::normalize($draft->in_reply_to);
+            if ($inReplyTo !== null) {
+                $payload['headers'] = ['In-Reply-To' => $inReplyTo, 'References' => app(MailThreads::class)->referencesHeader($draft) ?? $inReplyTo];
             }
             if ($draft->kind === 'vacation') {
                 $payload['headers'] = [...($payload['headers'] ?? []), 'Auto-Submitted' => 'auto-replied', 'X-Auto-Response-Suppress' => 'All'];
