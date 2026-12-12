@@ -25,3 +25,9 @@ CREATE TABLE request_nonces (nonce TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
 CREATE TABLE wake_state (id INTEGER PRIMARY KEY, next_at INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0);
 -- statement
 INSERT INTO wake_state(id) VALUES (1);
+-- statement
+CREATE TRIGGER capacity_after_delete AFTER DELETE ON spool BEGIN UPDATE counters SET used = used - OLD.bytes WHERE id = 1; END;
+-- statement
+CREATE TABLE fallback_log (id INTEGER PRIMARY KEY, reason TEXT NOT NULL, recipient TEXT NOT NULL, created_at INTEGER NOT NULL, alerted INTEGER NOT NULL DEFAULT 0);
+-- statement
+CREATE TABLE alert_state (id INTEGER PRIMARY KEY CHECK (id = 1), last_sent_at INTEGER NOT NULL DEFAULT 0, last_key TEXT NOT NULL DEFAULT '');

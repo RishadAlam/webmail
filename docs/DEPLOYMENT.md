@@ -185,7 +185,16 @@ Publish the first release only after reviewing these gates. Each release deploys
 
 ### MySQL on cPanel
 
-Before each release that changes the schema, and on a regular schedule, export the database. In cPanel, use **Backup → Download a MySQL Database Backup**, or in Terminal:
+**Daily automatic backup.** The deploy cron (`deploy/cpanel-deploy.sh`, every minute) also runs `php artisan webmail:backup` once a day, between deploys. It needs no extra cron entry. The command:
+
+- runs `mysqldump --single-transaction` with the database password in a temporary `0600` options file, never on the command line;
+- writes `storage/app/private/backups/webmail-<UTC time>.sql.gz` (mode `0600`, folder `0700`, outside the web root) and keeps the newest `WEBMAIL_BACKUP_KEEP` copies (default 14, at most 60);
+- keeps no file when `mysqldump` fails or its output lacks the final `-- Dump completed` line;
+- logs to `storage/logs/backup.log`. A failed run is tried again the next day.
+
+Set `WEBMAIL_MYSQLDUMP` if the host's `mysqldump` is not on the cron `PATH`. Backups on the same server do not survive losing the server: download the newest file regularly (for example weekly) over FTPS or **File Manager** to encrypted storage you control. Each copy uses disk space on the cPanel plan, so keep `WEBMAIL_BACKUP_KEEP` within the plan's disk limit.
+
+**Manual backup.** Before each release that changes the schema, also export the database by hand. In cPanel, use **Backup → Download a MySQL Database Backup**, or in Terminal:
 
 ```sh
 mysqldump --single-transaction --routines --no-tablespaces --default-character-set=utf8mb4 -u <user>_webmail -p <user>_webmail | gzip > ~/webmail-$(date +%F).sql.gz

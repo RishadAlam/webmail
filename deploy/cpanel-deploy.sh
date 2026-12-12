@@ -79,6 +79,21 @@ send_due() {
   "$PHP_BIN" artisan webmail:send-due --no-interaction || echo "$(date -u +%FT%TZ) send-due failed; see storage/logs"
 }
 
+# Once a day the same cron writes a database backup to storage/app/private/backups.
+# The stamp is set before the run, so a failing backup is retried the next day, not every minute.
+daily_backup() {
+  [ -f artisan ] && [ ! -f deploy.running ] && [ ! -f deploy.failed ] || return 0
+  local stamp=storage/app/private/backups/.last-run
+  [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ] || return 0
+  exec 7>"$APP_DIR/backup.lock"
+  flock -n 7 || return 0
+  mkdir -p storage/app/private/backups
+  chmod 700 storage/app/private/backups
+  touch "$stamp"
+  "$PHP_BIN" artisan webmail:backup --no-interaction >>storage/logs/backup.log 2>&1 \
+    || echo "$(date -u +%FT%TZ) backup failed; see storage/logs/backup.log"
+}
+
 # All of the work is in main(): the release zip replaces this file while it runs,
 # and bash reads a function completely before it starts it.
 main() {
@@ -90,6 +105,7 @@ main() {
   cd "$APP_DIR"
   if [ ! -f deploy.ready ]; then
     send_due
+    daily_backup
     return 0
   fi
   # Some hosts send SIGHUP to long cron processes. The PHP processes inherit this setting.

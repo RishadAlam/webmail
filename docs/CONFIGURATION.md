@@ -255,6 +255,14 @@ The repository supplies `worker/src/index.ts`, `worker/wrangler.jsonc` and `work
 
 Do not rerun the schema against an existing spool. Fresh schemas already contain retention columns; existing pre-retention databases use the reviewed one-time `worker/migrations/0002_acknowledged_payload_retention.sql` migration after backup, not both. Preserve accepted, unimported messages. [D1 commands](https://developers.cloudflare.com/d1/wrangler-commands/)
 
+**Backup inbox and alerts.** In **Email Routing → Destination addresses**, add and verify an inbox outside WebMail (for example a personal Gmail address). Put it in the Worker's `FALLBACK_FORWARD` variable, set `ALERT_FROM` to an address on a domain that uses Email Routing (for example `alerts@<your domain>`), and keep the `ALERT` binding's `allowed_sender_addresses` the same as `ALERT_FROM`. With `FALLBACK_FORWARD` empty, nothing is forwarded and no alert is sent. On an existing database, first apply the newest one-time migration:
+
+```sh
+./node_modules/.bin/wrangler d1 execute webmail-ingress --remote --file worker/migrations/0003_fallback_alerts_and_receipt_cleanup.sql --config worker/wrangler.jsonc
+```
+
+See [delivery recovery](DELIVERY_RECOVERY.md#when-mail-cannot-be-stored) for what is forwarded and when alerts are sent.
+
 3. Provide an HTTPS endpoint. This repository defaults to `workers_dev: false`; either configure a dedicated Worker custom domain in its `routes`, or deliberately enable a workers.dev endpoint. A custom origin must also be the exact `INGRESS_WORKER_URL` in Laravel’s environment. The endpoint cannot contain a path, port, query or credentials. Do not reuse an application hostname for the Worker. [Worker custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 4. Create a random shared secret of at least 32 characters in your password manager. Store the same value as Worker `INGRESS_SECRET` and WebMail’s **Incoming mail password**. Paste it into Wrangler’s hidden secret prompt, never into a command argument:
 

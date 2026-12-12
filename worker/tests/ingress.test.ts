@@ -8,7 +8,11 @@ import worker, { receive, signature } from '../src/index';
 
 let mf: Miniflare;
 let env: any;
+let forwards: { to: string; headers: Headers }[] = [];
+let failForward = false;
 beforeEach(async () => {
+    forwards = [];
+    failForward = false;
     mf = new Miniflare({
         modules: true,
         script: 'export default {fetch(){return new Response("test")}}',
@@ -46,18 +50,27 @@ async function sendMail(
     to = 'mira@webmail.test',
 ) {
     let rejected: string | undefined;
-    await receive(
-        {
-            from: 'a@example.net',
-            to,
-            rawSize: new TextEncoder().encode(raw).length,
-            raw: new Blob([raw]).stream(),
-            setReject: (reason: string) => {
-                rejected = reason;
-            },
-        } as any,
-        env,
-    );
+    try {
+        await receive(
+            {
+                from: 'a@example.net',
+                to,
+                rawSize: new TextEncoder().encode(raw).length,
+                raw: new Blob([raw]).stream(),
+                setReject: (reason: string) => {
+                    rejected = reason;
+                },
+                forward: async (target: string, headers: Headers) => {
+                    if (failForward)
+                        throw new Error('Destination not verified');
+                    forwards.push({ to: target, headers });
+                },
+            } as any,
+            env,
+        );
+    } catch (error) {
+        return `temporary: ${(error as Error).message}`;
+    }
     return rejected;
 }
 async function request(
@@ -361,9 +374,64 @@ void test('concurrent admission cannot overbook spool capacity; previously accep
         sendMail('b'.repeat(500)),
     ]);
     assert.equal(results.filter((r) => !r).length, 1);
+    assert.match(results.find(Boolean)!, /^temporary: /);
     assert.equal(
         (await env.DB.prepare('SELECT count(*) AS n FROM spool').first()).n,
         1,
+    );
+});
+
+void test('with a backup address, over-limit mail is forwarded instead of bounced', async () => {
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    assert.equal(await sendMail('x'.repeat(262145)), undefined);
+    assert.equal(forwards.length, 1);
+    assert.equal(forwards[0].to, 'backup@example.org');
+    assert.equal(forwards[0].headers.get('X-WebMail-Fallback'), 'too-large');
+    assert.equal(
+        forwards[0].headers.get('X-WebMail-Recipient'),
+        'mira@webmail.test',
+    );
+    const log = await env.DB.prepare('SELECT * FROM fallback_log').first();
+    assert.equal(log.reason, 'too-large');
+    assert.equal(
+        (await env.DB.prepare('SELECT count(*) AS n FROM spool').first()).n,
+        0,
+    );
+});
+
+void test('unknown recipients still bounce and are never forwarded', async () => {
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    assert.match(
+        (await sendMail('Hello', 'unknown@webmail.test'))!,
+        /recipient/i,
+    );
+    assert.equal(forwards.length, 0);
+});
+
+void test('a full spool forwards to the backup, and without one the sender retries', async () => {
+    await env.DB.prepare('UPDATE counters SET budget = 100 WHERE id = 1').run();
+    assert.match((await sendMail())!, /^temporary: /);
+    assert.equal(forwards.length, 0);
+
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    assert.equal(await sendMail(), undefined);
+    assert.equal(forwards[0].headers.get('X-WebMail-Fallback'), 'store-failed');
+
+    failForward = true;
+    assert.match((await sendMail())!, /^temporary: /);
+    assert.equal(
+        (await env.DB.prepare('SELECT count(*) AS n FROM spool').first()).n,
+        0,
+    );
+});
+
+void test('a failed recipient lookup forwards to the backup instead of bouncing', async () => {
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    await env.DB.prepare('DROP TABLE recipients').run();
+    assert.equal(await sendMail(), undefined);
+    assert.equal(
+        forwards[0].headers.get('X-WebMail-Fallback'),
+        'lookup-failed',
     );
 });
 void test('lease expiry permits replay and acknowledgement checks the committed checksum', async () => {
@@ -497,6 +565,93 @@ void test('retention expiry purges acknowledged payloads only and retains counte
         ).raw,
         null,
     );
+});
+
+void test('receipt rows are deleted a week after import and release their spool budget', async (t) => {
+    await sendMail('Imported long ago');
+    const row = await env.DB.prepare('SELECT * FROM spool').first();
+    await request('/v1/ack', { id: row.id, checksum: row.checksum });
+    const old = Math.floor(Date.now() / 1000) - 8 * 86400;
+    await env.DB.prepare(
+        'UPDATE spool SET acknowledged_at = ?, retained_until = ? WHERE id = ?',
+    )
+        .bind(old, old + 86400, row.id)
+        .run();
+    await sendMail('Imported recently');
+    const recent = await env.DB.prepare(
+        "SELECT * FROM spool WHERE state = 'pending'",
+    ).first();
+    await request('/v1/ack', { id: recent.id, checksum: recent.checksum });
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
+
+    await worker.scheduled({} as any, env);
+
+    const left = await env.DB.prepare('SELECT id, bytes FROM spool').all();
+    assert.deepEqual(
+        left.results.map((r: any) => r.id),
+        [recent.id],
+    );
+    assert.equal(
+        (await env.DB.prepare('SELECT used FROM counters').first()).used,
+        recent.bytes,
+    );
+});
+
+void test('the cron emails the backup address when mail is at risk, without repeating itself', async (t) => {
+    const sent: any[] = [];
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    env.ALERT_FROM = 'alerts@webmail.test';
+    env.ALERT = { send: async (message: any) => sent.push(message) };
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
+
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 0);
+
+    await sendMail();
+    await env.DB.prepare('UPDATE spool SET created_at = 1').run();
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, 'backup@example.org');
+    assert.equal(sent[0].from, 'alerts@webmail.test');
+    assert.match(sent[0].text, /1 message\(s\) are waiting to be imported/);
+
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 1);
+
+    await env.DB.prepare(
+        'UPDATE counters SET budget = used WHERE id = 1',
+    ).run();
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 2);
+    assert.match(sent[1].text, /spool is 100% full/);
+
+    assert.equal(await sendMail('x'.repeat(262145)), undefined);
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 2);
+    await env.DB.prepare(
+        'UPDATE alert_state SET last_sent_at = last_sent_at - 3601',
+    ).run();
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 3);
+    assert.match(sent[2].text, /1 message\(s\) were forwarded .*too-large/);
+    assert.equal(
+        (
+            await env.DB.prepare(
+                'SELECT count(*) AS n FROM fallback_log WHERE alerted = 0',
+            ).first()
+        ).n,
+        0,
+    );
+});
+
+void test('alerts stay off until the backup address, sender and binding are all set', async (t) => {
+    const sent: any[] = [];
+    env.ALERT = { send: async (message: any) => sent.push(message) };
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
+    await sendMail();
+    await env.DB.prepare('UPDATE spool SET created_at = 1').run();
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 0);
 });
 
 void test('retained recovery inventory is bounded and explicit signed replay restores the original receipt', async () => {
@@ -677,7 +832,7 @@ void test('retained payloads continue consuming capacity and are never purged ea
         return new Response('{}');
     });
     await worker.scheduled({} as any, env);
-    assert.match((await sendMail('b'.repeat(500)))!, /cannot safely store/i);
+    assert.match((await sendMail('b'.repeat(500)))!, /^temporary: /);
     assert.equal(
         (await env.DB.prepare('SELECT raw FROM spool').first()).raw,
         row.raw,
@@ -700,7 +855,7 @@ void test('one scheduled maintenance pass bounds payload retirement to 100 recei
     await env.DB.batch(
         Array.from({ length: 100 }, () =>
             env.DB.prepare(
-                "INSERT INTO spool(id,kind,raw,checksum,bytes,state,created_at,acknowledged_at,retained_until) VALUES (?,'mail',?,?,?,'acknowledged',1,1,1)",
+                "INSERT INTO spool(id,kind,raw,checksum,bytes,state,created_at,acknowledged_at,retained_until) VALUES (?,'mail',?,?,?,'acknowledged',1,unixepoch(),1)",
             ).bind(crypto.randomUUID(), row.raw, row.checksum, row.bytes),
         ),
     );
