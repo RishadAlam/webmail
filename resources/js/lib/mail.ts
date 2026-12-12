@@ -130,6 +130,7 @@ export type MailProps = {
     identities: string[];
     counts: Record<string, number>;
     vacation?: { subject: string | null; ends_on: string | null } | null;
+    newest_message_id?: number;
     category_counts?: Record<
         string,
         { total: number; unread: number; senders?: string[] }

@@ -259,6 +259,19 @@
 .mail-setting-toggle .mail-setting-hint {
     margin-top: 4px;
 }
+.mail-setting-subaction {
+    margin: -12px 0 4px 25px;
+    padding: 0;
+    font: inherit;
+    font-size: 0.875rem;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.mail-setting-subaction:disabled {
+    color: var(--text-muted);
+    cursor: progress;
+}
 .mail-settings-link {
     display: inline-flex;
     align-items: center;

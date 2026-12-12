@@ -70,6 +70,16 @@ export async function disablePush(userId: number): Promise<void> {
     if (endpoint) await api('/push/subscriptions', 'DELETE', { endpoint });
 }
 
+/** Asks the server to push one test notification to this browser, through the same path as new mail. */
+export async function testPush(): Promise<void> {
+    const subscription = await currentSubscription();
+    if (!subscription)
+        throw new Error(
+            'This browser has no notification subscription. Turn New mail notifications off and on again.',
+        );
+    await api('/push/test', 'POST', { endpoint: subscription.endpoint });
+}
+
 export function pushLinked(userId: number): boolean {
     return localStorage.getItem(deviceKey(userId)) !== null;
 }

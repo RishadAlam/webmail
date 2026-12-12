@@ -77,6 +77,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/push/key', [PushSubscriptionController::class, 'key'])->middleware('throttle:30,1,push');
     Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store'])->middleware('throttle:20,1,push');
     Route::delete('/push/subscriptions', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:20,1,push');
+    Route::post('/push/test', [PushSubscriptionController::class, 'test'])->middleware('throttle:5,1,push-test');
     Route::get('/notifications/messages/{message}', [PushSubscriptionController::class, 'open'])->whereNumber('message');
 });
 

@@ -249,6 +249,20 @@ export default function MailPage(props: MailProps) {
         void refreshPush(user.id).catch(() => {});
     }, [user.id]);
     const lastSync = useRef(0);
+    const newestSeen = useRef({
+        mailbox: mailbox?.id,
+        id: props.newest_message_id ?? 0,
+    });
+    useEffect(() => {
+        const id = props.newest_message_id ?? 0;
+        newestSeen.current =
+            newestSeen.current.mailbox === mailbox?.id
+                ? {
+                      ...newestSeen.current,
+                      id: Math.max(newestSeen.current.id, id),
+                  }
+                : { mailbox: mailbox?.id, id };
+    }, [mailbox?.id, props.newest_message_id]);
     const syncMail = async (mode: 'manual' | 'auto') => {
         if (mode === 'manual') setBusy(true);
         lastSync.current = Date.now();
@@ -257,12 +271,34 @@ export default function MailPage(props: MailProps) {
                 imported: number;
                 held: number;
                 simulated: boolean;
-            }>('/sync', 'POST');
-            if (mode === 'manual' || result.imported > 0)
-                router.reload({ only: ['messages', 'counts', 'mailbox'] });
+                newest?: number;
+                new?: number;
+            }>(
+                '/sync',
+                'POST',
+                mailbox
+                    ? { mailbox_id: mailbox.id, since: newestSeen.current.id }
+                    : {},
+            );
+            // The Worker's wake-up usually imports new mail before this poll, so count what is new to this page.
+            const arrived = result.new ?? result.imported;
+            if (result.newest !== undefined)
+                newestSeen.current = {
+                    mailbox: mailbox?.id,
+                    id: Math.max(newestSeen.current.id, result.newest),
+                };
+            if (mode === 'manual' || arrived > 0)
+                router.reload({
+                    only: [
+                        'messages',
+                        'counts',
+                        'mailbox',
+                        'newest_message_id',
+                    ],
+                });
             if (
                 mode === 'auto' &&
-                result.imported > 0 &&
+                arrived > 0 &&
                 prefs.desktop_notifications &&
                 !pushLinked(user.id) &&
                 !document.hasFocus() &&
@@ -271,9 +307,9 @@ export default function MailPage(props: MailProps) {
             )
                 new Notification('WebMail', {
                     body:
-                        result.imported === 1
+                        arrived === 1
                             ? '1 new message'
-                            : `${result.imported} new messages`,
+                            : `${arrived} new messages`,
                     tag: 'webmail-new-mail',
                     icon: '/favicon.svg?v=3',
                 });
@@ -281,11 +317,11 @@ export default function MailPage(props: MailProps) {
                 setToast({
                     message: result.simulated
                         ? 'Local inbox refreshed. No live provider connected.'
-                        : result.imported === 0
+                        : arrived === 0
                           ? 'No new mail'
-                          : result.imported === 1
+                          : arrived === 1
                             ? '1 new message'
-                            : `${result.imported} new messages`,
+                            : `${arrived} new messages`,
                 });
         } catch (cause) {
             if (mode === 'manual')

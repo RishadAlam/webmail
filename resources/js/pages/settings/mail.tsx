@@ -13,6 +13,7 @@ import {
     enablePush,
     pushAvailability,
     pushLinked,
+    testPush,
 } from '@/lib/web-push';
 import { IconButton, Sheet } from '@/components/webmail/ui';
 import {
@@ -156,6 +157,7 @@ function DesktopNotificationSetting({
     );
     const [linked, setLinked] = useState(() => pushLinked(userId));
     const [busy, setBusy] = useState(false);
+    const [testing, setTesting] = useState(false);
     const usesPush = availability === 'available';
     const blocked = supported && permission === 'denied';
     const checked =
@@ -179,32 +181,60 @@ function DesktopNotificationSetting({
             setBusy(false);
         }
     };
+    const sendTest = async () => {
+        setTesting(true);
+        try {
+            await testPush();
+            toast.success(
+                'Test notification sent. It should appear in a few seconds.',
+            );
+        } catch (error) {
+            toast.error(message(error));
+        } finally {
+            setTesting(false);
+        }
+    };
     return (
-        <label className="mail-setting-toggle">
-            <input
-                type="checkbox"
-                checked={checked}
-                disabled={!supported || blocked || busy}
-                aria-busy={busy}
-                onChange={(event) => void change(event.target.checked)}
-            />
-            <span>
-                <span className="mail-setting-title">
-                    New mail notifications
+        <>
+            <label className="mail-setting-toggle">
+                <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!supported || blocked || busy}
+                    aria-busy={busy}
+                    onChange={(event) => void change(event.target.checked)}
+                />
+                <span>
+                    <span className="mail-setting-title">
+                        New mail notifications
+                    </span>
+                    <span className="mail-setting-hint">
+                        {availability === 'needs-home-screen'
+                            ? 'On iPhone and iPad, add WebMail to the Home Screen first: tap Share, then Add to Home Screen. Open WebMail from that icon to turn this on.'
+                            : !supported
+                              ? "This browser can't show notifications."
+                              : blocked
+                                ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
+                                : usesPush
+                                  ? 'Show the sender and subject when new mail reaches your Inbox, even when WebMail is closed. Applies to this account on this device.'
+                                  : 'Show a notice when new mail arrives while WebMail is open in the background. Background tabs check every 5 minutes.'}
+                    </span>
                 </span>
-                <span className="mail-setting-hint">
-                    {availability === 'needs-home-screen'
-                        ? 'On iPhone and iPad, add WebMail to the Home Screen first: tap Share, then Add to Home Screen. Open WebMail from that icon to turn this on.'
-                        : !supported
-                          ? "This browser can't show notifications."
-                          : blocked
-                            ? 'Notifications are blocked for this site. Allow them in your browser settings first.'
-                            : usesPush
-                              ? 'Show the sender and subject when new mail reaches your Inbox, even when WebMail is closed. Applies to this account on this device.'
-                              : 'Show a notice when new mail arrives while WebMail is open in the background. Background tabs check every 5 minutes.'}
-                </span>
-            </span>
-        </label>
+            </label>
+            {checked && usesPush && (
+                <button
+                    type="button"
+                    className="mail-settings-link mail-setting-subaction"
+                    disabled={testing}
+                    aria-busy={testing}
+                    onClick={() => void sendTest()}
+                >
+                    {testing
+                        ? 'Sending a test notification…'
+                        : 'Send a test notification'}
+                </button>
+            )}
+        </>
     );
 }
 

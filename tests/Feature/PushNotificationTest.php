@@ -254,4 +254,35 @@ class PushNotificationTest extends TestCase
         $this->assertSame([], app(WebPushNotifier::class)->deliveries([$this->message($box)->id]));
         $this->assertDatabaseCount('push_subscriptions', 0);
     }
+
+    public function test_a_test_notification_reports_what_the_push_service_answered(): void
+    {
+        $user = User::factory()->create();
+        $device = $this->subscribe($user);
+        $this->app->instance(WebPushNotifier::class, $this->notifier([
+            new Response(201),
+            new Response(403, [], 'the key used to sign '.self::ENDPOINT.' does not match'),
+        ]));
+        $request = fn () => $this->withCredentials()->withCookie(SignedInAccounts::COOKIE, $device)->actingAs($user)
+            ->postJson('/push/test', ['endpoint' => self::ENDPOINT]);
+
+        $request()->assertOk()->assertExactJson(['sent' => true]);
+        $this->assertNotNull(PushSubscription::first()->last_sent_at);
+
+        $refused = $request()->assertStatus(422)->json('message');
+        $this->assertStringContainsString('refused the notification: 403', $refused);
+        $this->assertStringNotContainsString('fictional-device', $refused);
+        $this->assertSame(1, PushSubscription::first()->failures);
+        $this->assertCount(2, $this->sent);
+    }
+
+    public function test_a_test_notification_explains_an_unlinked_browser(): void
+    {
+        $user = User::factory()->create();
+        $this->app->instance(WebPushNotifier::class, $this->notifier([]));
+
+        $this->actingAs($user)->postJson('/push/test', ['endpoint' => self::ENDPOINT])
+            ->assertStatus(422)->assertJsonPath('message', 'This browser is not linked to this account for notifications. Turn New mail notifications off and on again.');
+        $this->assertCount(0, $this->sent);
+    }
 }
