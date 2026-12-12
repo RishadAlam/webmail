@@ -1165,7 +1165,10 @@ export default function MailPage(props: MailProps) {
                             className="conversation-older"
                             onClick={() => setOlderShown(thread.id)}
                         >
-                            <span className="conversation-older-count">
+                            <span
+                                className="conversation-older-count"
+                                aria-hidden="true"
+                            >
                                 {hiddenOlder.length}
                             </span>
                             {hiddenOlder.length} older messages

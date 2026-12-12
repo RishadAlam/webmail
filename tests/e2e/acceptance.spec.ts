@@ -180,6 +180,10 @@ test('acceptance: a 31-message conversation labels bounded actions and exposes o
     await page.goto(
         `${mailboxURL}/thread/acceptance-long-conversation?folder=all`,
     );
+    await expect(page.locator('.conversation-message')).toHaveCount(3);
+    await page
+        .getByRole('button', { name: '27 older messages', exact: true })
+        .click();
     await expect(page.locator('.conversation-message')).toHaveCount(30);
     await expect(page.locator('.thread-pagination')).toContainText(
         '30 of 31 messages',
