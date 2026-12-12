@@ -14,6 +14,7 @@ use App\Services\ImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class MailThreadingTest extends TestCase
@@ -116,5 +117,35 @@ class MailThreadingTest extends TestCase
         $this->assertSame('<reply@example.net>', $split->fresh()->message_id);
         $this->assertSame(1, DB::table('messages')->where('thread_id', 'first')->where('message_id', '<original@example.net>')->count());
         $this->assertNotNull(Crypt::decryptString(DB::table('messages')->where('id', $split->id)->value('raw_mime')));
+    }
+
+    public function test_the_inbox_lists_one_row_per_conversation_that_acts_on_its_matching_messages(): void
+    {
+        $first = $this->stored(['thread_id' => 'conversation', 'from_name' => 'Partner Desk', 'is_read' => true, 'created_at' => now()->subDays(3)]);
+        $this->stored(['thread_id' => 'conversation', 'folder' => 'sent', 'from_email' => 'studio@example.test', 'created_at' => now()->subDays(2)]);
+        $latest = $this->stored(['thread_id' => 'conversation', 'from_name' => 'Partner Desk', 'is_read' => false, 'created_at' => now()->subDay()]);
+        $this->stored(['thread_id' => 'conversation', 'folder' => 'trash', 'created_at' => now()]);
+        $other = $this->stored(['thread_id' => 'unrelated', 'from_email' => 'other@example.org', 'is_read' => true, 'created_at' => now()->subDays(4)]);
+
+        $this->get('/mail/'.$this->box->id.'?folder=inbox')->assertInertia(fn (Assert $page) => $page
+            ->has('messages', 2)->where('pagination.total', 2)
+            ->where('messages.0.id', $latest->id)->where('messages.0.thread_ids', [$first->id, $latest->id])
+            ->where('messages.0.is_read', false)->where('messages.0.thread_size', 3)
+            ->where('messages.0.thread_participants.0.email', 'partner@example.net')
+            ->where('messages.0.thread_participants.1.sent', true)->has('messages.0.thread_participants', 2)
+            ->where('messages.1.id', $other->id)->where('messages.1.thread_ids', [$other->id])->where('messages.1.thread_size', 1));
+
+        $this->get('/mail/'.$this->box->id.'/thread/conversation?folder=inbox')->assertInertia(fn (Assert $page) => $page
+            ->where('thread.messages.0.opened_unread', false)->where('thread.messages.2.opened_unread', true)
+            ->where('thread.messages.2.is_read', true));
+    }
+
+    public function test_a_conversation_row_shows_its_newest_message_by_date_not_by_id(): void
+    {
+        $newest = $this->stored(['thread_id' => 'conversation', 'subject' => 'Newest', 'created_at' => now()]);
+        $this->stored(['thread_id' => 'conversation', 'subject' => 'Imported late', 'created_at' => now()->subDay()]);
+
+        $this->get('/mail/'.$this->box->id.'?folder=inbox')->assertInertia(fn (Assert $page) => $page
+            ->has('messages', 1)->where('messages.0.id', $newest->id)->where('messages.0.thread_size', 2));
     }
 }

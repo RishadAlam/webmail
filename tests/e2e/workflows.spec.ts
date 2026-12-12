@@ -60,6 +60,7 @@ type InitialPage = {
             important: boolean;
             folder: string;
             snoozed_until: string | null;
+            thread_ids?: number[];
         }[];
     };
 };
@@ -914,7 +915,7 @@ test('workflows: editing a contact focuses its name field on a narrow screen', a
     await expect(name).toBeInViewport();
 });
 
-test('workflows: auto-advance skips duplicate conversation rows and Undo restores the archived page', async ({
+test('workflows: auto-advance opens the next conversation and Undo restores the archived page', async ({
     page,
 }) => {
     test.setTimeout(60_000);
@@ -929,26 +930,25 @@ test('workflows: auto-advance skips duplicate conversation rows and Undo restore
     await page.goto(mailboxURL);
     const initial = (await initialPage(page)).props.messages;
     const threadId = 'acceptance-long-conversation';
-    const original = initial.filter(
-        (message) => message.thread_id === threadId,
-    );
-    expect(original).toHaveLength(31);
-    expect(original.every((message) => message.folder === 'inbox')).toBe(true);
+    const rows = initial.filter((message) => message.thread_id === threadId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].folder).toBe('inbox');
+    const members = rows[0].thread_ids ?? [];
+    expect(members).toHaveLength(31);
     const currentIndex = initial.findIndex(
         (message) => message.thread_id === threadId,
     );
-    expect(initial[currentIndex + 1].thread_id).toBe(threadId);
-    const next = initial
-        .slice(currentIndex + 1)
-        .find((message) => message.thread_id !== threadId);
+    const next = initial[currentIndex + 1];
     expect(next).toBeDefined();
+    expect(next.thread_id).not.toBe(threadId);
     await page
         .getByRole('button', {
             name: /Open conversation: Acceptance long conversation/,
         })
-        .first()
         .click();
-    await expect(page.locator('.conversation-message')).toHaveCount(30);
+    await expect(
+        page.getByRole('button', { name: '27 older messages', exact: true }),
+    ).toBeVisible();
     const sent = page.waitForRequest(
         (request) =>
             new URL(request.url()).pathname === `${mailboxURL}/actions` &&
@@ -972,17 +972,15 @@ test('workflows: auto-advance skips duplicate conversation rows and Undo restore
         ids: number[];
     };
     expect(archived.action).toBe('archive');
+    const newestPage = [...members].sort((a, b) => b - a).slice(0, 30);
     expect([...archived.ids].sort((a, b) => a - b)).toEqual(
-        original
-            .slice(0, 30)
-            .map((message) => message.id)
-            .sort((a, b) => a - b),
+        newestPage.sort((a, b) => a - b),
     );
     await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe(`${mailboxURL}/thread/${next!.thread_id}`);
+        .toBe(`${mailboxURL}/thread/${next.thread_id}`);
     await expect(page.locator('.conversation-subject h1')).toHaveText(
-        next!.subject,
+        next.subject,
     );
     await uiMutation(
         page,
@@ -997,8 +995,9 @@ test('workflows: auto-advance skips duplicate conversation rows and Undo restore
     const restored = (await initialPage(page)).props.messages.filter(
         (message) => message.thread_id === threadId,
     );
-    expect(restored.map(({ id, folder }) => ({ id, folder }))).toEqual(
-        original.map(({ id, folder }) => ({ id, folder })),
+    expect(restored).toHaveLength(1);
+    expect([...(restored[0].thread_ids ?? [])].sort((a, b) => a - b)).toEqual(
+        [...members].sort((a, b) => a - b),
     );
 });
 
