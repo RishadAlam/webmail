@@ -47,6 +47,14 @@ class PushSubscriptionController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    public function test(Request $request, WebPushNotifier $push): JsonResponse
+    {
+        $endpoint = $request->validate(['endpoint' => 'required|string|max:1000'])['endpoint'];
+        $result = $push->test($request->user(), $endpoint);
+
+        return $result['ok'] ? response()->json(['sent' => true]) : response()->json(['message' => $result['detail']], 422);
+    }
+
     public function destroy(Request $request): JsonResponse
     {
         $endpoint = $request->validate(['endpoint' => 'required|string|max:1000'])['endpoint'];

@@ -10,6 +10,7 @@ use GuzzleHttp\Client;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\VAPID;
 use Minishlink\WebPush\WebPush;
@@ -50,9 +51,7 @@ class WebPushNotifier
         if ($deliveries === []) {
             return;
         }
-        $push = new WebPush(['VAPID' => ['subject' => $this->subject(), ...$this->keys()]], ['TTL' => 86400, 'urgency' => 'normal'],
-            client: $this->http ?? new Client(['timeout' => 5, 'connect_timeout' => 3, 'allow_redirects' => false, 'http_errors' => false]),
-            logger: app('log'));
+        $push = $this->pusher();
         foreach ($deliveries as ['subscription' => $subscription, 'payloads' => $payloads]) {
             foreach ($payloads as $payload) {
                 if (! $this->send($push, $subscription, $payload)) {
@@ -131,8 +130,43 @@ class WebPushNotifier
         ];
     }
 
+    /**
+     * Sends one test notification to this account's subscription for the given browser, through the
+     * same checks and push call as new mail, and says what the push service answered.
+     *
+     * @return array{ok: bool, detail: string}
+     */
+    public function test(User $user, string $endpoint): array
+    {
+        $subscription = PushSubscription::where('user_id', $user->id)->where('endpoint_hash', hash('sha256', $endpoint))->first();
+        if ($subscription === null) {
+            return ['ok' => false, 'detail' => 'This browser is not linked to this account for notifications. Turn New mail notifications off and on again.'];
+        }
+        if ($this->signedInDevices(collect([$subscription]), collect([$user->id => $user]))->isEmpty()) {
+            return ['ok' => false, 'detail' => 'This device no longer counts as signed in to this account, so it gets no notifications. Sign out, sign in with "Stay signed in on this device" ticked, then turn notifications on again.'];
+        }
+
+        return $this->deliver($this->pusher(), $subscription, ['title' => 'WebMail test notification', 'body' => 'Notifications work on this device.', 'tag' => 'webmail-test', 'url' => '/mail']);
+    }
+
+    private function pusher(): WebPush
+    {
+        return new WebPush(['VAPID' => ['subject' => $this->subject(), ...$this->keys()]], ['TTL' => 86400, 'urgency' => 'normal'],
+            client: $this->http ?? new Client(['timeout' => 5, 'connect_timeout' => 3, 'allow_redirects' => false, 'http_errors' => false]),
+            logger: app('log'));
+    }
+
     /** @param array{title:string, body:string, tag:string, url:string} $payload */
     private function send(WebPush $push, PushSubscription $subscription, array $payload): bool
+    {
+        return $this->deliver($push, $subscription, $payload)['ok'];
+    }
+
+    /**
+     * @param  array{title:string, body:string, tag:string, url:string}  $payload
+     * @return array{ok: bool, detail: string}
+     */
+    private function deliver(WebPush $push, PushSubscription $subscription, array $payload): array
     {
         try {
             $report = $push->sendOneNotification(Subscription::create([
@@ -145,21 +179,30 @@ class WebPushNotifier
             report($error);
             $this->failed($subscription);
 
-            return false;
+            return ['ok' => false, 'detail' => 'The notification could not be sent: '.$this->redact($error->getMessage())];
         }
         if ($report->isSubscriptionExpired()) {
             $subscription->delete();
 
-            return false;
+            return ['ok' => false, 'detail' => 'The push service says this browser subscription has ended. Turn New mail notifications off and on again.'];
         }
         if (! $report->isSuccess()) {
+            $status = $report->getResponse()?->getStatusCode();
+            $reason = $this->redact(trim(($status !== null ? $status.' ' : '').$report->getReason()));
+            Log::warning('Web push refused', ['status' => $status, 'reason' => $reason, 'host' => parse_url($subscription->endpoint, PHP_URL_HOST)]);
             $this->failed($subscription);
 
-            return false;
+            return ['ok' => false, 'detail' => 'The push service refused the notification: '.$reason];
         }
         $subscription->forceFill(['failures' => 0, 'last_sent_at' => now()])->save();
 
-        return true;
+        return ['ok' => true, 'detail' => 'Sent'];
+    }
+
+    /** Push errors can quote the subscription URL, which is a per-device secret. */
+    private function redact(string $text): string
+    {
+        return $this->clean((string) preg_replace('~https?://\S+~i', '[push service]', $text), 300);
     }
 
     private function failed(PushSubscription $subscription): void
