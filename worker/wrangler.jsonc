@@ -4,6 +4,14 @@
     "compatibility_date": "2026-07-01",
     "workers_dev": false,
     "triggers": { "crons": ["*/15 * * * *"] },
+    "send_email": [
+        {
+            "name": "ALERT",
+            "allowed_sender_addresses": [
+                "alerts@REPLACE_WITH_RECEIVING_DOMAIN",
+            ],
+        },
+    ],
     "d1_databases": [
         {
             "binding": "DB",
@@ -15,5 +23,8 @@
         "APP_URL": "https://REPLACE_WITH_VERIFIED_APPLICATION_HOST",
         "SYNC_TIMEOUT_SECONDS": "120",
         "ACK_RETENTION_SECONDS": "86400",
+        "FALLBACK_FORWARD": "",
+        "ALERT_FROM": "alerts@REPLACE_WITH_RECEIVING_DOMAIN",
+        "ALERT_PENDING_SECONDS": "7200",
     },
 }

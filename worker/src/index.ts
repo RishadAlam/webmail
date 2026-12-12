@@ -5,6 +5,10 @@ export interface Env {
     APP_URL: string;
     SYNC_TIMEOUT_SECONDS?: string;
     ACK_RETENTION_SECONDS?: string;
+    FALLBACK_FORWARD?: string;
+    ALERT?: SendEmail;
+    ALERT_FROM?: string;
+    ALERT_PENDING_SECONDS?: string;
 }
 const MAX = 262144;
 const MAX_DIRECTORY_BYTES = 32768;
@@ -93,26 +97,75 @@ async function store(
         )
         .run();
 }
+type FallbackReason = 'too-large' | 'store-failed' | 'lookup-failed';
+
+async function forwardToBackup(
+    message: ForwardableEmailMessage,
+    env: Env,
+    reason: FallbackReason,
+): Promise<boolean> {
+    const backup = env.FALLBACK_FORWARD?.trim();
+    if (!backup) return false;
+    try {
+        await message.forward(
+            backup,
+            new Headers({
+                'X-WebMail-Fallback': reason,
+                'X-WebMail-Recipient': message.to,
+            }),
+        );
+    } catch {
+        return false;
+    }
+    await env.DB.prepare(
+        'INSERT INTO fallback_log(reason, recipient, created_at) VALUES (?,?,?)',
+    )
+        .bind(reason, message.to.toLowerCase(), now())
+        .run()
+        .catch(() => {});
+    return true;
+}
+
+async function keepSafe(
+    message: ForwardableEmailMessage,
+    env: Env,
+    reason: FallbackReason,
+    error: unknown,
+): Promise<void> {
+    if (await forwardToBackup(message, env, reason)) return;
+    // Throwing returns a temporary SMTP 4xx, so the sending server retries later.
+    // setReject would be a permanent 5xx bounce.
+    throw error instanceof Error
+        ? error
+        : new Error('WebMail could not store this message');
+}
+
 export async function receive(
     message: ForwardableEmailMessage,
     env: Env,
     ctx?: ExecutionContext,
 ): Promise<void> {
     const recipient = message.to.toLowerCase();
+    let address: { active: number } | null;
     try {
-        const address = await env.DB.prepare(
+        address = await env.DB.prepare(
             'SELECT active FROM recipients WHERE address = ?',
         )
             .bind(recipient)
             .first<{ active: number }>();
-        if (!address?.active) {
-            message.setReject('Unknown or disabled recipient');
-            return;
-        }
-        if (message.rawSize > MAX) {
-            message.setReject('Message exceeds the 256 KiB pilot limit');
-            return;
-        }
+    } catch (error) {
+        return keepSafe(message, env, 'lookup-failed', error);
+    }
+    if (!address?.active) {
+        message.setReject('Unknown or disabled recipient');
+        return;
+    }
+    if (message.rawSize > MAX) {
+        if (await forwardToBackup(message, env, 'too-large')) return;
+        message.setReject('Message exceeds the 256 KiB pilot limit');
+        return;
+    }
+    try {
         const raw = await bounded(message.raw);
         await store(
             env,
@@ -122,13 +175,16 @@ export async function receive(
             recipient,
             message.from,
         );
-        ctx?.waitUntil(wakeForMail(env).catch(() => {}));
-    } catch {
-        // No success is returned before durable storage. Cloudflare setReject is permanent.
-        message.setReject(
-            'WebMail cannot safely store this message. Contact the recipient another way.',
-        );
+    } catch (error) {
+        // No success is returned before durable storage.
+        if (error instanceof PayloadTooLarge) {
+            if (await forwardToBackup(message, env, 'too-large')) return;
+            message.setReject('Message exceeds the 256 KiB pilot limit');
+            return;
+        }
+        return keepSafe(message, env, 'store-failed', error);
     }
+    ctx?.waitUntil(wakeForMail(env).catch(() => {}));
 }
 function json(data: unknown, status = 200): Response {
     return Response.json(data, {
@@ -149,6 +205,9 @@ function boundedSeconds(
         : fallback;
 }
 
+/** Receipt rows stay a week after import so Resend webhook retries are still recognized. */
+const RECEIPT_KEEP_SECONDS = 7 * 86400;
+
 async function purgeAcknowledged(env: Env): Promise<void> {
     // Only expired, acknowledged payloads are disposable. Accepted/unimported rows
     // remain durable regardless of age, capacity pressure, or a recovery replay.
@@ -157,6 +216,112 @@ async function purgeAcknowledged(env: Env): Promise<void> {
     )
         .bind(now())
         .run();
+    await env.DB.prepare(
+        "DELETE FROM spool WHERE id IN (SELECT id FROM spool WHERE state = 'acknowledged' AND raw IS NULL AND COALESCE(acknowledged_at, created_at) <= ? LIMIT 500)",
+    )
+        .bind(now() - RECEIPT_KEEP_SECONDS)
+        .run();
+}
+
+async function healthProblems(env: Env): Promise<{
+    key: string[];
+    lines: string[];
+    forwarded: number;
+    lastForward: number;
+}> {
+    const key: string[] = [],
+        lines: string[] = [];
+    const waitLimit = boundedSeconds(
+        env.ALERT_PENDING_SECONDS,
+        7200,
+        900,
+        86400,
+    );
+    const pending = await env.DB.prepare(
+        "SELECT count(*) AS n, min(created_at) AS oldest FROM spool WHERE state = 'pending' AND kind = 'mail'",
+    ).first<{ n: number; oldest: number | null }>();
+    if (pending?.oldest && pending.oldest <= now() - waitLimit) {
+        key.push('waiting');
+        lines.push(
+            `${pending.n} message(s) are waiting to be imported. The oldest arrived ${new Date(pending.oldest * 1000).toISOString()}. They are safe in the spool; check that ${env.APP_URL} is up and see Administration > Delivery incidents.`,
+        );
+    }
+    const counter = await env.DB.prepare(
+        'SELECT used, budget FROM counters WHERE id = 1',
+    ).first<{ used: number; budget: number }>();
+    if (counter && counter.used >= counter.budget * 0.7) {
+        key.push('spool');
+        lines.push(
+            `The receiving spool is ${Math.floor((counter.used / counter.budget) * 100)}% full. When it is full, new mail goes to this backup inbox, or senders retry later.`,
+        );
+    }
+    const wake = await env.DB.prepare(
+        'SELECT failures FROM wake_state WHERE id = 1',
+    ).first<{ failures: number }>();
+    if (wake && wake.failures >= 3) {
+        key.push('unreachable');
+        lines.push(
+            `${env.APP_URL} has not answered the last ${wake.failures} import wake-ups.`,
+        );
+    }
+    const forwarded = await env.DB.prepare(
+        'SELECT count(*) AS n, group_concat(DISTINCT reason) AS reasons, max(id) AS last FROM fallback_log WHERE alerted = 0',
+    ).first<{ n: number; reasons: string | null; last: number | null }>();
+    if (forwarded && forwarded.n > 0) {
+        lines.push(
+            `${forwarded.n} message(s) were forwarded to this backup inbox instead of WebMail (${forwarded.reasons}). Look for the X-WebMail-Fallback header.`,
+        );
+    }
+    return {
+        key,
+        lines,
+        forwarded: forwarded?.n ?? 0,
+        lastForward: forwarded?.last ?? 0,
+    };
+}
+
+/**
+ * Emails the backup address when mail is at risk. Runs from the existing cron, so it adds no
+ * wake-ups. Sends again only when the problems change, after an hour for new forwards, or every 6 hours.
+ */
+async function alertIfNeeded(env: Env): Promise<void> {
+    const to = env.FALLBACK_FORWARD?.trim();
+    if (!env.ALERT || !to || !env.ALERT_FROM) return;
+    const { key, lines, forwarded, lastForward } = await healthProblems(env);
+    const state = await env.DB.prepare(
+        'SELECT last_sent_at, last_key FROM alert_state WHERE id = 1',
+    ).first<{ last_sent_at: number; last_key: string }>();
+    if (!key.length && !forwarded) {
+        if (state?.last_key)
+            await env.DB.prepare(
+                "UPDATE alert_state SET last_key = '' WHERE id = 1",
+            ).run();
+        return;
+    }
+    const since = now() - (state?.last_sent_at ?? 0);
+    const due =
+        (key.length > 0 && key.join(',') !== (state?.last_key ?? '')) ||
+        (key.length > 0 && since >= 6 * 3600) ||
+        (forwarded > 0 && since >= 3600);
+    if (!due) return;
+    await env.ALERT.send({
+        to,
+        from: env.ALERT_FROM,
+        subject: 'WebMail needs attention: mail may be delayed',
+        text: `${lines.join('\n\n')}\n\nWhile a problem lasts this alert repeats every 6 hours, and at most hourly for new forwards.\n`,
+    });
+    await env.DB.batch([
+        env.DB.prepare(
+            'INSERT INTO alert_state(id, last_sent_at, last_key) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET last_sent_at = excluded.last_sent_at, last_key = excluded.last_key',
+        ).bind(now(), key.join(',')),
+        // Only forwards counted in this alert: one logged meanwhile waits for the next.
+        env.DB.prepare(
+            'UPDATE fallback_log SET alerted = 1 WHERE alerted = 0 AND id <= ?',
+        ).bind(lastForward),
+        env.DB.prepare('DELETE FROM fallback_log WHERE created_at < ?').bind(
+            now() - 30 * 86400,
+        ),
+    ]);
 }
 
 async function recoveryInventory(
@@ -563,6 +728,9 @@ export default {
     },
     async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
         await purgeAcknowledged(env);
+        await alertIfNeeded(env).catch((error) =>
+            console.error('Alert failed', error),
+        );
         const due = await env.DB.prepare(
             "SELECT id FROM spool WHERE state = 'pending' AND lease_until < ? LIMIT 1",
         )

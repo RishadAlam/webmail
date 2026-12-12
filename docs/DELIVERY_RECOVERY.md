@@ -24,7 +24,33 @@ The scheduled Worker checks D1 every 15 minutes and calls `/internal/sync` only 
 
 Acknowledgement retains original MIME or signed event bytes in D1. `ACK_RETENTION_SECONDS` defaults to 86400 seconds (24 hours), with a supported range of 3600–86400 seconds. The first acknowledgement fixes `acknowledged_at` and `retained_until`; duplicate acknowledgements and replay do not extend that deadline.
 
-All retained payload bytes remain charged against the same 50 MiB application spool budget, including base64 expansion and record headroom. Capacity pressure never shortens retention or deletes accepted unimported data. It can reject **new** incoming mail. The next scheduled maintenance passes retire at most 100 expired acknowledged payloads per invocation, leaving the original receipt ID/checksum and a counted 512-byte tombstone. Pending receipts are never retired, even if old or replayed. Tombstones are not automatically deleted and continue consuming budget; operators must monitor this finite capacity. This is accounting headroom, not an exact physical D1 size measurement.
+All retained payload bytes remain charged against the same 50 MiB application spool budget, including base64 expansion and record headroom. Capacity pressure never shortens retention or deletes accepted unimported data. When the spool is full, **new** incoming mail goes to the backup inbox (`FALLBACK_FORWARD`) or, without one, gets a temporary SMTP failure so the sending server retries (see "When mail cannot be stored" below). The next scheduled maintenance passes retire at most 100 expired acknowledged payloads per invocation, leaving the original receipt ID/checksum and a counted 512-byte tombstone. Pending receipts are never retired, even if old or replayed. Tombstones are deleted seven days after acknowledgement (at most 500 per pass), which returns their budget. A webhook that Resend retries after that is stored again, and WebMail's `ingress_receipts` table refuses it as a repeat. This is accounting headroom, not an exact physical D1 size measurement.
+
+## When mail cannot be stored
+
+| Case                                                                      | With `FALLBACK_FORWARD`                                                      | Without it                                                             |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Recipient not on the directory                                            | Permanent rejection (not forwarded, so spam does not reach the backup inbox) | Permanent rejection                                                    |
+| Message over 256 KiB                                                      | Forwarded to the backup inbox                                                | Permanent rejection: a retry cannot fit                                |
+| Recipient lookup or D1 storage fails (D1 outage, write limit, full spool) | Forwarded to the backup inbox                                                | Temporary SMTP failure; the sending server retries on its own schedule |
+| The forward itself fails                                                  | Temporary failure (or permanent rejection for an over-limit message)         | —                                                                      |
+
+Forwarded copies carry `X-WebMail-Fallback: too-large`, `store-failed` or `lookup-failed` and `X-WebMail-Recipient: <original address>`. They never enter WebMail: read them in the backup inbox, or import them later by forwarding them back once the cause is fixed. Each forward is counted in D1 `fallback_log` (kept 30 days) for the alert below.
+
+A temporary failure can duplicate mail. When one SMTP delivery names several WebMail recipients and storage fails for one of them, the sending server retries the whole delivery, and a recipient already stored gets the message twice. Cloudflare adds headers on each attempt, so the bytes differ and cannot be matched. A duplicate is preferred to a lost message.
+
+Cloudflare's [Email Workers API](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) documents `setReject` as a permanent 5xx and a thrown error as a temporary 4xx. Forwarding a message whose body the Worker already read is not documented either way; if Cloudflare refuses it, the sender gets the temporary failure instead.
+
+## Alerts
+
+With `FALLBACK_FORWARD`, `ALERT_FROM` and the `ALERT` [send-email binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) set, the existing 15-minute cron emails the backup inbox when:
+
+- received mail has waited longer than `ALERT_PENDING_SECONDS` (default 7200; 900–86400) for import;
+- the spool is at least 70% full;
+- the application has not answered three import wake-ups in a row;
+- messages were forwarded to the backup inbox.
+
+It sends again when the set of problems changes, every six hours while a problem lasts, and at most hourly for new forwards. A forward logged while an alert is being sent is reported in the next one. The cron adds no extra wake-ups. Sending to a verified destination address is free on the Workers Free plan. The alert is a signal, not proof of receiving health: if D1 itself is down, it cannot run.
 
 The default window requires detection, PostgreSQL restore, receipt comparison, and replay to complete within 24 hours of each affected item's first acknowledgement. A shorter configured window tightens that requirement. Choose and test backup frequency and recovery response accordingly. This retained spool is not a complete backup or a promise that an arbitrary older PostgreSQL restore can recover every message. Once the window expires, the replay endpoint refuses the payload even if scheduled cleanup has not yet run.
 
@@ -40,6 +66,8 @@ These are service-to-service endpoints, not browser administration or arbitrary 
 If required evidence has expired, Cloudflare's [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) document a seven-day Free Time Travel window. [Restoring with Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/#restore-a-database) overwrites the whole database in place and cancels in-flight queries. It requires a separately reviewed recovery plan and explicit approval that preserves newer accepted data; never run it as an automatic retry. No hosted Time Travel restore has been executed here.
 
 ### Upgrade order
+
+For an existing D1 database, apply `worker/migrations/0003_fallback_alerts_and_receipt_cleanup.sql` once **before** deploying the Worker with backup forwarding and alerts. It only adds a delete trigger and two tables.
 
 For an existing D1 database, review and apply `worker/migrations/0002_acknowledged_payload_retention.sql` once **before** deploying the new Worker. Fresh databases use `worker/schema.sql`, which already contains those fields and index; do not apply this additive migration to that fresh schema. Existing acknowledged rows with discarded raw bytes stay tombstones; the migration cannot reconstruct them. Any acknowledged payload still present at upgrade receives a full 24-hour window. Accepted pending rows and accounting are preserved.
 
