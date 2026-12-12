@@ -17,6 +17,7 @@ use App\Services\MailOrganization;
 use App\Services\MailSearch;
 use App\Services\MailShell;
 use App\Services\SafeMail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -83,6 +84,8 @@ class MailController extends Controller
         } elseif ($category !== null) {
             $query->where('category', $category);
         }
+        $matching = clone $query;
+        $query->whereIn('id', (clone $matching)->selectRaw('max(id)')->groupBy('thread_id'));
         $pageSize = in_array($preferences['page_size'] ?? 30, [10, 30, 50, 100], true) ? ($preferences['page_size'] ?? 30) : 30;
         if ($folder === 'inbox') {
             match ($preferences['inbox_order'] ?? 'newest') {
@@ -100,14 +103,16 @@ class MailController extends Controller
             abort_if($items->isEmpty(), 404);
             Message::whereIn('id', $items->pluck('id'))->where('is_read', false)->update(['is_read' => true, 'version' => DB::raw('version + 1')]);
             $conversation = ['id' => $thread, 'subject' => $items->first()->subject,
-                'messages' => $items->map(fn ($m) => [...$m->toArray(), 'is_read' => true, 'has_html' => (bool) $m->body_html]),
+                'messages' => $items->map(fn ($m) => [...$m->toArray(), 'is_read' => true, 'opened_unread' => ! $m->is_read, 'has_html' => (bool) $m->body_html]),
                 'pagination' => ['total' => $threadPage->total(), 'older' => $threadPage->nextPageUrl(), 'newer' => $threadPage->previousPageUrl()]];
         }
         $drafts = Draft::where('user_id', $request->user()->id)->where('mailbox_id', $mailbox->id)->where('kind', 'message')->whereNotIn('status', ['accepted', 'delivered'])->orderByDesc('updated_at')->get();
         $counts = $this->shell->counts($mailbox, $request->user(), $drafts->whereNotIn('status', Draft::SCHEDULED)->count(), $drafts->whereIn('status', Draft::SCHEDULED)->count());
         $vacation = MailboxVacation::find($mailbox->id);
 
-        return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->plainText(), 0, 240)]), 'thread' => $conversation,
+        $conversations = $this->conversations($mailbox, $matching, array_values(array_unique($page->getCollection()->map(fn (Message $message): string => (string) $message->thread_id)->all())), $folder);
+
+        return Inertia::render('mail', ['mailbox' => $mailbox, 'mailboxes' => $boxes, 'messages' => $page->getCollection()->map(fn ($message) => [...$message->toArray(), 'body_text' => mb_substr($message->plainText(), 0, 240), ...$conversations[$message->thread_id]]), 'thread' => $conversation,
             'drafts' => $drafts, 'identities' => Address::where('mailbox_id', $mailbox->id)->where('active', true)->pluck('email'), 'counts' => $counts,
             'labels' => $labels->map->only(['id', 'name', 'color'])->values(), 'search_error' => $searchError,
             'filters' => ['folder' => $folder, 'q' => $q, 'unread' => $unread, 'page' => $page->currentPage(), 'label' => $label?->id, 'category' => $category],
@@ -136,6 +141,39 @@ class MailController extends Controller
             .'<style>html{color-scheme:light}body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:0;padding:0 0 8px;overflow-wrap:anywhere;background:transparent}'
             .'pre{white-space:pre-wrap;font:inherit}a{color:#1155cc}blockquote{margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex}</style><body>'.$body.'</body></html>')
             ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; base-uri 'none'; form-action 'none'");
+    }
+
+    /**
+     * List rows are conversations, like Gmail: each row acts on every message of its thread that the list matched.
+     *
+     * @param  Builder<Message>  $matching
+     * @param  list<string>  $threadIds
+     * @return array<string, array{thread_ids: list<int>, is_read: bool, thread_size: int, thread_participants: list<array{name: string, email: string, sent: bool}>}>
+     */
+    private function conversations(Mailbox $mailbox, Builder $matching, array $threadIds, string $folder): array
+    {
+        if ($threadIds === []) {
+            return [];
+        }
+        $members = (clone $matching)->whereIn('thread_id', $threadIds)->get(['id', 'thread_id', 'is_read'])->groupBy('thread_id');
+        $thread = Message::where('mailbox_id', $mailbox->id)->whereIn('thread_id', $threadIds);
+        in_array($folder, ['trash', 'spam'], true) ? $thread->where('folder', $folder) : $thread->whereNotIn('folder', ['trash', 'spam']);
+        $everyone = $thread->orderBy('created_at')->orderBy('id')->get(['thread_id', 'from_name', 'from_email', 'folder'])->groupBy('thread_id');
+        $rows = [];
+        foreach ($threadIds as $id) {
+            $own = $members->get($id, collect());
+            $all = $everyone->get($id, collect());
+            $rows[$id] = [
+                'thread_ids' => array_values($own->map(fn (Message $message): int => (int) $message->id)->all()),
+                'is_read' => $own->every(fn ($message) => (bool) $message->is_read),
+                'thread_size' => max(1, $all->count()),
+                'thread_participants' => array_values($all->unique(fn (Message $message) => strtolower((string) $message->from_email))
+                    ->map(fn (Message $message): array => ['name' => (string) $message->from_name, 'email' => (string) $message->from_email, 'sent' => $message->folder === 'sent'])
+                    ->all()),
+            ];
+        }
+
+        return $rows;
     }
 
     /**

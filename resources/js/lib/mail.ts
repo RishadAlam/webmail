@@ -26,6 +26,10 @@ export type Message = {
     has_html?: boolean;
     has_attachments: boolean;
     delivery_status: string | null;
+    opened_unread?: boolean;
+    thread_ids?: number[];
+    thread_size?: number;
+    thread_participants?: { name: string; email: string; sent: boolean }[];
 };
 export type Draft = {
     id: string;

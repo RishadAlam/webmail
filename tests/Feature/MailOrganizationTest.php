@@ -40,7 +40,7 @@ class MailOrganizationTest extends TestCase
     private function message(array $changes = []): Message
     {
         return Message::create([
-            'mailbox_id' => $this->box->id, 'thread_id' => 'fictional-thread',
+            'mailbox_id' => $this->box->id, 'thread_id' => 'fictional-thread-'.Str::uuid(),
             'from_email' => 'sender@example.test', 'to' => ['studio@example.test'], 'cc' => [],
             'subject' => 'Fictional note', 'body_text' => 'A fictional note.', 'raw_mime' => 'Retained original.',
             ...$changes,
