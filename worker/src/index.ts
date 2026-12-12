@@ -223,9 +223,12 @@ async function purgeAcknowledged(env: Env): Promise<void> {
         .run();
 }
 
-async function healthProblems(
-    env: Env,
-): Promise<{ key: string[]; lines: string[]; forwarded: number }> {
+async function healthProblems(env: Env): Promise<{
+    key: string[];
+    lines: string[];
+    forwarded: number;
+    lastForward: number;
+}> {
     const key: string[] = [],
         lines: string[] = [];
     const waitLimit = boundedSeconds(
@@ -262,14 +265,19 @@ async function healthProblems(
         );
     }
     const forwarded = await env.DB.prepare(
-        'SELECT count(*) AS n, group_concat(DISTINCT reason) AS reasons FROM fallback_log WHERE alerted = 0',
-    ).first<{ n: number; reasons: string | null }>();
+        'SELECT count(*) AS n, group_concat(DISTINCT reason) AS reasons, max(id) AS last FROM fallback_log WHERE alerted = 0',
+    ).first<{ n: number; reasons: string | null; last: number | null }>();
     if (forwarded && forwarded.n > 0) {
         lines.push(
             `${forwarded.n} message(s) were forwarded to this backup inbox instead of WebMail (${forwarded.reasons}). Look for the X-WebMail-Fallback header.`,
         );
     }
-    return { key, lines, forwarded: forwarded?.n ?? 0 };
+    return {
+        key,
+        lines,
+        forwarded: forwarded?.n ?? 0,
+        lastForward: forwarded?.last ?? 0,
+    };
 }
 
 /**
@@ -279,7 +287,7 @@ async function healthProblems(
 async function alertIfNeeded(env: Env): Promise<void> {
     const to = env.FALLBACK_FORWARD?.trim();
     if (!env.ALERT || !to || !env.ALERT_FROM) return;
-    const { key, lines, forwarded } = await healthProblems(env);
+    const { key, lines, forwarded, lastForward } = await healthProblems(env);
     const state = await env.DB.prepare(
         'SELECT last_sent_at, last_key FROM alert_state WHERE id = 1',
     ).first<{ last_sent_at: number; last_key: string }>();
@@ -300,13 +308,16 @@ async function alertIfNeeded(env: Env): Promise<void> {
         to,
         from: env.ALERT_FROM,
         subject: 'WebMail needs attention: mail may be delayed',
-        text: `${lines.join('\n\n')}\n\nThis alert repeats while the problem lasts, at most every 6 hours.\n`,
+        text: `${lines.join('\n\n')}\n\nWhile a problem lasts this alert repeats every 6 hours, and at most hourly for new forwards.\n`,
     });
     await env.DB.batch([
         env.DB.prepare(
             'INSERT INTO alert_state(id, last_sent_at, last_key) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET last_sent_at = excluded.last_sent_at, last_key = excluded.last_key',
         ).bind(now(), key.join(',')),
-        env.DB.prepare('UPDATE fallback_log SET alerted = 1 WHERE alerted = 0'),
+        // Only forwards counted in this alert: one logged meanwhile waits for the next.
+        env.DB.prepare(
+            'UPDATE fallback_log SET alerted = 1 WHERE alerted = 0 AND id <= ?',
+        ).bind(lastForward),
         env.DB.prepare('DELETE FROM fallback_log WHERE created_at < ?').bind(
             now() - 30 * 86400,
         ),

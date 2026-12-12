@@ -44,7 +44,7 @@ class BackupDatabase extends Command
         }
 
         $this->info('Backup written: '.basename($target).' ('.number_format((int) filesize($target)).' bytes)');
-        $this->prune($directory, max(1, min(60, (int) config('webmail.backup_keep'))));
+        $this->prune($directory, max(1, min(60, (int) config('webmail.backup_keep'))), max(0, (int) config('webmail.backup_max_bytes')));
 
         return self::SUCCESS;
     }
@@ -133,13 +133,23 @@ class BackupDatabase extends Command
         return $handle;
     }
 
-    private function prune(string $directory, int $keep): void
+    /**
+     * Keeps the newest backups within both the copy count and the total size. Encrypted mail
+     * barely compresses, so the size cap is what keeps backups from filling the hosting quota.
+     * The newest backup is always kept.
+     */
+    private function prune(string $directory, int $keep, int $maxBytes): void
     {
         $backups = glob($directory.'/'.self::PREFIX.'*.gz') ?: [];
         rsort($backups);
-        foreach (array_slice($backups, $keep) as $old) {
-            unlink($old);
-            $this->line('Removed old backup '.basename($old));
+        $total = 0;
+        foreach ($backups as $index => $backup) {
+            $total += (int) filesize($backup);
+            if ($index === 0 || ($index < $keep && ($maxBytes === 0 || $total <= $maxBytes))) {
+                continue;
+            }
+            unlink($backup);
+            $this->line('Removed old backup '.basename($backup));
         }
     }
 }

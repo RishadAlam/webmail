@@ -112,6 +112,27 @@ class BackupDatabaseTest extends TestCase
         $this->assertFileExists("{$directory}/unrelated.txt");
     }
 
+    public function test_old_backups_are_removed_to_stay_within_the_size_cap_but_the_newest_stays(): void
+    {
+        $directory = $this->storage.'/app/private/backups';
+        File::ensureDirectoryExists($directory);
+        file_put_contents("{$directory}/webmail-20260101-000000.sql.gz", str_repeat('a', 950));
+        file_put_contents("{$directory}/webmail-20260102-000000.sql.gz", str_repeat('b', 950));
+        config(['webmail.backup_keep' => 14, 'webmail.backup_max_bytes' => 1000]);
+        $this->fakeDump("CREATE TABLE fixture (id int);\n-- Dump completed\n");
+
+        $this->assertSame(0, $this->runBackup());
+
+        $files = $this->backups();
+        $this->assertCount(1, $files);
+        $this->assertStringStartsWith('webmail-2026', $files[0]);
+        $this->assertNotContains('webmail-20260102-000000.sql.gz', $files);
+
+        config(['webmail.backup_max_bytes' => 1]);
+        $this->assertSame(0, $this->runBackup());
+        $this->assertCount(1, $this->backups());
+    }
+
     public function test_a_sqlite_database_is_copied_consistently(): void
     {
         if (config('database.connections.'.config('database.default').'.driver') !== 'sqlite') {

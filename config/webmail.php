@@ -24,5 +24,6 @@ return [
     'domain' => env('MAIL_DOMAIN', 'webmail.test'),
     'mcp_enabled' => (bool) env('WEBMAIL_MCP_ENABLED', false),
     'backup_keep' => (int) env('WEBMAIL_BACKUP_KEEP', 14),
+    'backup_max_bytes' => (int) env('WEBMAIL_BACKUP_MAX_BYTES', 1073741824),
     'mysqldump' => env('WEBMAIL_MYSQLDUMP', 'mysqldump'),
 ];

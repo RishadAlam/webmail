@@ -37,6 +37,8 @@ All retained payload bytes remain charged against the same 50 MiB application sp
 
 Forwarded copies carry `X-WebMail-Fallback: too-large`, `store-failed` or `lookup-failed` and `X-WebMail-Recipient: <original address>`. They never enter WebMail: read them in the backup inbox, or import them later by forwarding them back once the cause is fixed. Each forward is counted in D1 `fallback_log` (kept 30 days) for the alert below.
 
+A temporary failure can duplicate mail. When one SMTP delivery names several WebMail recipients and storage fails for one of them, the sending server retries the whole delivery, and a recipient already stored gets the message twice. Cloudflare adds headers on each attempt, so the bytes differ and cannot be matched. A duplicate is preferred to a lost message.
+
 Cloudflare's [Email Workers API](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) documents `setReject` as a permanent 5xx and a thrown error as a temporary 4xx. Forwarding a message whose body the Worker already read is not documented either way; if Cloudflare refuses it, the sender gets the temporary failure instead.
 
 ## Alerts
@@ -48,7 +50,7 @@ With `FALLBACK_FORWARD`, `ALERT_FROM` and the `ALERT` [send-email binding](https
 - the application has not answered three import wake-ups in a row;
 - messages were forwarded to the backup inbox.
 
-It sends again only when the set of problems changes, every six hours while a problem lasts, or after an hour for new forwards. The cron adds no extra wake-ups. Sending to a verified destination address is free on the Workers Free plan. The alert is a signal, not proof of receiving health: if D1 itself is down, it cannot run.
+It sends again when the set of problems changes, every six hours while a problem lasts, and at most hourly for new forwards. A forward logged while an alert is being sent is reported in the next one. The cron adds no extra wake-ups. Sending to a verified destination address is free on the Workers Free plan. The alert is a signal, not proof of receiving health: if D1 itself is down, it cannot run.
 
 The default window requires detection, PostgreSQL restore, receipt comparison, and replay to complete within 24 hours of each affected item's first acknowledgement. A shorter configured window tightens that requirement. Choose and test backup frequency and recovery response accordingly. This retained spool is not a complete backup or a promise that an arbitrary older PostgreSQL restore can recover every message. Once the window expires, the replay endpoint refuses the payload even if scheduled cleanup has not yet run.
 

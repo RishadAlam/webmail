@@ -644,6 +644,30 @@ void test('the cron emails the backup address when mail is at risk, without repe
     );
 });
 
+void test('a forward logged while an alert is being sent is reported by the next alert', async (t) => {
+    env.FALLBACK_FORWARD = 'backup@example.org';
+    env.ALERT_FROM = 'alerts@webmail.test';
+    t.mock.method(globalThis, 'fetch', async () => new Response('{}'));
+    const sent: any[] = [];
+    env.ALERT = {
+        send: async (message: any) => {
+            sent.push(message);
+            if (sent.length === 1)
+                await env.DB.prepare(
+                    "INSERT INTO fallback_log(reason, recipient, created_at) VALUES ('store-failed', 'mira@webmail.test', unixepoch())",
+                ).run();
+        },
+    };
+    assert.equal(await sendMail('x'.repeat(262145)), undefined);
+    await worker.scheduled({} as any, env);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /1 message\(s\) were forwarded .*too-large/);
+    const late = await env.DB.prepare(
+        'SELECT count(*) AS n FROM fallback_log WHERE alerted = 0',
+    ).first();
+    assert.equal(late.n, 1);
+});
+
 void test('alerts stay off until the backup address, sender and binding are all set', async (t) => {
     const sent: any[] = [];
     env.ALERT = { send: async (message: any) => sent.push(message) };

@@ -112,9 +112,12 @@ main() {
   trap '' HUP
   exec 9>"$APP_DIR/deploy.lock"
   flock -n 9 || return 0
-  # Wait for a running send-due pass to finish, so files are never replaced under it.
+  # Wait for a running send-due pass or backup to finish, so files are never replaced under it.
+  # If either is still running, deploy.ready stays and the next minute tries again.
   exec 8>"$APP_DIR/send-due.lock"
   flock -w 110 8 || return 0
+  exec 7>"$APP_DIR/backup.lock"
+  flock -w 110 7 || return 0
 
   TAG="$(tr -cd 'A-Za-z0-9._-' < deploy.ready)"
   mv -f deploy.ready deploy.running
