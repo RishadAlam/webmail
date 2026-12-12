@@ -120,7 +120,7 @@ class MailController extends Controller
             'category_counts' => $categoryCounts,
             'vacation' => $vacation?->activeNow() ? ['subject' => $vacation->subject, 'ends_on' => $vacation->ends_on?->toDateString()] : null,
             'pagination' => ['from' => $page->firstItem(), 'to' => $page->lastItem(), 'total' => $page->total(), 'next' => $page->nextPageUrl(), 'prev' => $page->previousPageUrl()],
-            'simulation' => config('webmail.provider') === 'mock']);
+            'simulation' => config('webmail.provider') === 'mock', 'newest_message_id' => (int) Message::where('mailbox_id', $mailbox->id)->max('id')]);
     }
 
     public function html(Message $message, SafeMail $safe): mixed
@@ -283,8 +283,9 @@ class MailController extends Controller
         return response()->json($preferences);
     }
 
-    public function sync(ImportService $importer): mixed
+    public function sync(Request $request, ImportService $importer): mixed
     {
+        $data = $request->validate(['mailbox_id' => 'sometimes|nullable|integer|min:1', 'since' => 'sometimes|nullable|integer|min:0']);
         try {
             $result = $importer->sync();
         } catch (IngressNotConfigured) {
@@ -297,6 +298,26 @@ class MailController extends Controller
             app(AutoSender::class)->runAfterResponse();
         }
 
-        return response()->json([...$result, 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);
+        return response()->json([...$result, ...$this->arrivals($request, $data), 'checked_at' => now()->toIso8601String(), 'simulated' => config('webmail.provider') === 'mock']);
+    }
+
+    /**
+     * New inbox mail since the newest message the page has seen. The Worker's wake-up usually imports
+     * mail seconds after it arrives, so this call's own import count is no sign of new mail.
+     *
+     * @param  array{mailbox_id?: int|null, since?: int|null}  $data
+     * @return array{newest?: int, new?: int}
+     */
+    private function arrivals(Request $request, array $data): array
+    {
+        $mailbox = isset($data['mailbox_id']) ? Mailbox::find($data['mailbox_id']) : null;
+        if (! $mailbox || ! $request->user()->can('view', $mailbox)) {
+            return [];
+        }
+        $newest = (int) Message::where('mailbox_id', $mailbox->id)->max('id');
+        $since = $data['since'] ?? null;
+
+        return ['newest' => $newest, 'new' => $since === null ? 0
+            : Message::where('mailbox_id', $mailbox->id)->where('id', '>', $since)->where('folder', 'inbox')->count()];
     }
 }
