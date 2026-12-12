@@ -326,7 +326,7 @@ test('swipe archive has explicit alternative and exact Undo', async ({
         clientY: target.y + 27,
     });
     await expect(
-        page.getByText('Message archived', { exact: true }),
+        page.getByText('Conversation archived', { exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(

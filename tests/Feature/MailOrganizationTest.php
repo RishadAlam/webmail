@@ -40,7 +40,7 @@ class MailOrganizationTest extends TestCase
     private function message(array $changes = []): Message
     {
         return Message::create([
-            'mailbox_id' => $this->box->id, 'thread_id' => 'fictional-thread',
+            'mailbox_id' => $this->box->id, 'thread_id' => 'fictional-thread-'.Str::uuid(),
             'from_email' => 'sender@example.test', 'to' => ['studio@example.test'], 'cc' => [],
             'subject' => 'Fictional note', 'body_text' => 'A fictional note.', 'raw_mime' => 'Retained original.',
             ...$changes,
@@ -182,14 +182,14 @@ class MailOrganizationTest extends TestCase
         $this->deleteJson('/mail/'.$this->box->id.'/rules/'.$rule)->assertOk()->assertJsonCount(0, 'rules');
     }
 
-    public function test_bulk_actions_allow_one_hundred_but_reject_one_hundred_and_one_and_keep_undo_atomic(): void
+    public function test_bulk_actions_allow_five_hundred_but_reject_five_hundred_and_one_and_keep_undo_atomic(): void
     {
-        $messages = collect(range(1, 101))->map(fn () => $this->message());
+        $messages = collect(range(1, 501))->map(fn () => $this->message());
         $this->postJson('/mail/'.$this->box->id.'/actions', ['ids' => $messages->pluck('id'), 'action' => 'important'])->assertUnprocessable();
-        $operation = $this->postJson('/mail/'.$this->box->id.'/actions', ['ids' => $messages->take(100)->pluck('id'), 'action' => 'important'])->assertOk()->json('operation');
-        $this->action($messages[99], 'star');
+        $operation = $this->postJson('/mail/'.$this->box->id.'/actions', ['ids' => $messages->take(500)->pluck('id'), 'action' => 'important'])->assertOk()->json('operation');
+        $this->action($messages[499], 'star');
         $this->postJson('/operations/'.$operation.'/undo')->assertConflict();
-        $this->assertSame(100, Message::where('important', true)->count());
+        $this->assertSame(500, Message::where('important', true)->count());
     }
 
     public function test_categories_and_preferences_control_scoped_list_results(): void
