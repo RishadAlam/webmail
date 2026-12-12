@@ -367,6 +367,18 @@ export default function MailPage(props: MailProps) {
             setToast({ message: (e as Error).message, error: true });
         }
     };
+    const archivedLabel = (ids: number[]) => {
+        const count = thread
+            ? 1
+            : messages.filter((message) =>
+                  (message.thread_ids ?? [message.id]).some((id) =>
+                      ids.includes(id),
+                  ),
+              ).length;
+        return count > 1
+            ? `${count} conversations archived`
+            : 'Conversation archived';
+    };
     const mutate = async (
         action: string,
         ids = selected,
@@ -384,7 +396,7 @@ export default function MailPage(props: MailProps) {
             setToast({
                 message:
                     action === 'archive'
-                        ? `${ids.length === 1 ? 'Message' : `${ids.length} messages`} archived`
+                        ? archivedLabel(ids)
                         : action === 'trash'
                           ? 'Moved to Trash'
                           : 'Messages updated',
@@ -1027,10 +1039,20 @@ export default function MailPage(props: MailProps) {
             </div>
         </div>
     );
+    const openedUnread =
+        thread?.messages.filter(
+            (message) =>
+                message.opened_unread && openMessages[message.id] === undefined,
+        ) ?? [];
+    if (openedUnread.length)
+        setOpenMessages((previous) => ({
+            ...previous,
+            ...Object.fromEntries(
+                openedUnread.map((message) => [message.id, true]),
+            ),
+        }));
     const isMessageOpen = (message: Message) =>
-        openMessages[message.id] ??
-        (message.opened_unread === true ||
-            message.id === thread?.messages.at(-1)?.id);
+        openMessages[message.id] ?? message.id === thread?.messages.at(-1)?.id;
     const setMessageOpen = (id: number, open: boolean) =>
         setOpenMessages((previous) => ({ ...previous, [id]: open }));
     const olderMessages =
@@ -2888,11 +2910,10 @@ function MessageRow({
                     <span className="row-sender">
                         <span className="row-sender-names">{sender}</span>
                         {(message.thread_size ?? 1) > 1 && (
-                            <span
-                                className="row-count"
-                                aria-label={`${message.thread_size} messages`}
-                            >
+                            <span className="row-count">
+                                <span className="sr-only">, </span>
                                 {message.thread_size}
+                                <span className="sr-only"> messages</span>
                             </span>
                         )}
                     </span>
@@ -2950,8 +2971,8 @@ function MessageRow({
                             <>
                                 <span className="row-dash"> - </span>
                                 <span className="row-snippet">
-                                    {message.body_text
-                                        .replace(/\s+/g, ' ')
+                                    {splitQuotedText(message.body_text)
+                                        .visible.replace(/\s+/g, ' ')
                                         .slice(0, 180)}
                                 </span>
                             </>
@@ -3153,7 +3174,7 @@ function PlainMessageBody({ text }: { text: string }) {
     const { visible, quoted } = splitQuotedText(text);
     return (
         <>
-            <div className="message-body">{quoted ? visible : text}</div>
+            <div className="message-body">{visible}</div>
             {quoted && (
                 <>
                     <QuoteToggle

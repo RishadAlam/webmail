@@ -85,7 +85,8 @@ class MailController extends Controller
             $query->where('category', $category);
         }
         $matching = clone $query;
-        $query->whereIn('id', (clone $matching)->selectRaw('max(id)')->groupBy('thread_id'));
+        $ranked = (clone $matching)->select('id')->selectRaw('row_number() over (partition by thread_id order by created_at desc, id desc) as thread_rank');
+        $query->whereIn('id', DB::query()->fromSub($ranked, 'ranked')->where('thread_rank', 1)->select('id'));
         $pageSize = in_array($preferences['page_size'] ?? 30, [10, 30, 50, 100], true) ? ($preferences['page_size'] ?? 30) : 30;
         if ($folder === 'inbox') {
             match ($preferences['inbox_order'] ?? 'newest') {
@@ -218,7 +219,7 @@ class MailController extends Controller
     public function mutate(Request $request, Mailbox $mailbox): mixed
     {
         Gate::authorize('view', $mailbox);
-        $data = $request->validate(['ids' => 'required|array|min:1|max:100', 'ids.*' => 'integer|distinct',
+        $data = $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'integer|distinct',
             'action' => 'required|in:archive,inbox,trash,spam,read,unread,star,unstar,label,remove-label,important,unimportant,snooze,unsnooze,category',
             'label' => ['nullable', 'string', 'max:32', 'regex:/\A[^\p{C}]+\z/u'], 'label_id' => 'nullable|integer|min:1',
             'category' => 'required_if:action,category|in:'.implode(',', MailOrganization::CATEGORIES),

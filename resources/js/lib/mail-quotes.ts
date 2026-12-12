@@ -73,24 +73,33 @@ const outlookQuote = (body: HTMLElement) => {
     return [];
 };
 
+const attributionBefore = (quote: Element) => {
+    let before = quote.previousElementSibling;
+    while (before?.tagName === 'BR') before = before.previousElementSibling;
+    return before && /wrote:\s*$/i.test(before.textContent ?? '')
+        ? before
+        : null;
+};
+
 const trailingBlockquote = (doc: Document) => {
     const quotes = Array.from(doc.querySelectorAll('blockquote')).filter(
         (quote) => !quote.parentElement?.closest('blockquote'),
     );
     const last = quotes.at(-1);
     if (!last) return [];
-    const after = siblingsFrom(last).slice(1);
-    if (textOf(after).trim().length > 40) return [];
-    const before = last.previousElementSibling;
-    return before && /wrote:\s*$/i.test(before.textContent ?? '')
-        ? [before, last, ...after]
-        : [last, ...after];
+    if (textOf(siblingsFrom(last).slice(1)).trim().length > 40) return [];
+    const attribution = attributionBefore(last);
+    if (attribution) return siblingsFrom(attribution);
+    return /^[\s\S]{0,300}?wrote:/i.test(last.textContent ?? '')
+        ? siblingsFrom(last)
+        : [];
 };
 
 /**
  * Finds the quoted earlier mail in a sanitized message document. The sanitizer drops class and id
  * attributes, so this reads structure and text: an Outlook "From: … Sent:" header, else a trailing
- * blockquote with its "… wrote:" line (Gmail, Apple Mail, WebMail's own replies). Forwards stay visible.
+ * blockquote with a "… wrote:" line before or inside it (Gmail, Apple Mail, WebMail's own replies).
+ * Forwards and blockquotes without an attribution, such as newsletter pull quotes, stay visible.
  */
 export function findQuotedHtml(doc: Document): Element[] {
     const body = doc.body;

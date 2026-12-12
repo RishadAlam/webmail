@@ -139,4 +139,13 @@ class MailThreadingTest extends TestCase
             ->where('thread.messages.0.opened_unread', false)->where('thread.messages.2.opened_unread', true)
             ->where('thread.messages.2.is_read', true));
     }
+
+    public function test_a_conversation_row_shows_its_newest_message_by_date_not_by_id(): void
+    {
+        $newest = $this->stored(['thread_id' => 'conversation', 'subject' => 'Newest', 'created_at' => now()]);
+        $this->stored(['thread_id' => 'conversation', 'subject' => 'Imported late', 'created_at' => now()->subDay()]);
+
+        $this->get('/mail/'.$this->box->id.'?folder=inbox')->assertInertia(fn (Assert $page) => $page
+            ->has('messages', 1)->where('messages.0.id', $newest->id)->where('messages.0.thread_size', 2));
+    }
 }

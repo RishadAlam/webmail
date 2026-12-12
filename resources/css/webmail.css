@@ -897,9 +897,11 @@ progress::-moz-progress-bar {
     padding-top: 25px;
 }
 .conversation-message.collapsed,
-.conversation-message + .conversation-message.collapsed,
-.conversation-older + .conversation-message {
+.conversation-message + .conversation-message.collapsed {
     padding-top: 0;
+}
+.conversation-older + .conversation-message:not(.collapsed) {
+    padding-top: 25px;
 }
 .conversation-message.collapsed + .conversation-message:not(.collapsed) {
     padding-top: 25px;
@@ -4118,6 +4120,10 @@ progress::-moz-progress-bar {
 @media print {
     @page {
         margin: 16mm;
+    }
+    .quote-toggle,
+    .conversation-older {
+        display: none !important;
     }
     html,
     body,
