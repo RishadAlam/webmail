@@ -208,6 +208,30 @@ class AdminMailboxTest extends TestCase
         $this->assertDatabaseHas('addresses', ['email' => 'ana@webmail.test']);
     }
 
+    public function test_a_mailbox_address_refusal_names_the_mailbox_and_how_to_share_it(): void
+    {
+        [$member, $box] = $this->account();
+        $box->update(['name' => 'Fictional Support']);
+        $alias = Address::create(['mailbox_id' => $box->id, 'email' => 'help@webmail.test', 'active' => true]);
+        $this->owner();
+        $this->postJson('/admin/people', ['name' => 'Fictional Ana', 'address' => 'help', 'password' => 'eightchr'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'help@webmail.test belongs to the Fictional Support mailbox. Create this person with their own address, then turn on Read mail and Send mail for them in Fictional Support.');
+        $this->postJson('/admin/mailboxes', ['name' => 'Copy', 'address' => 'help', 'user_id' => $member->id, 'can_send' => true, 'quota_bytes' => 1048576])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'help@webmail.test already belongs to the Fictional Support mailbox. To share it, turn on Read mail and Send mail for this person in Fictional Support instead.');
+        $this->postJson('/admin/mailboxes/'.$box->id.'/aliases', ['address' => 'help'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'help@webmail.test already belongs to the Fictional Support mailbox.');
+        $alias->delete();
+        $box->update(['email' => 'shared@webmail.test']);
+        Address::where('email', $member->email)->delete();
+        $this->postJson('/admin/people', ['name' => 'Fictional Ana', 'address' => explode('@', $member->email)[0], 'password' => 'eightchr'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', $member->email.' is already another person’s sign-in address.');
+        $this->assertDatabaseMissing('users', ['name' => 'Fictional Ana']);
+    }
+
     public function test_session_revocation_and_password_reset_preserve_mail_and_require_the_admin_current_password(): void
     {
         [$member, $box] = $this->account();

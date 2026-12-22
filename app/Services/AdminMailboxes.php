@@ -28,7 +28,7 @@ class AdminMailboxes
         DB::transaction(function () use ($actor, $data) {
             $this->lock();
             abort_if(User::count() >= $this->limits()['max_users'], 422, 'This pilot supports five users. No provider upgrade will be requested.');
-            $email = $this->availableAddress($data['address'], $data['domain'] ?? null);
+            $email = $this->availableAddress($data['address'], $data['domain'] ?? null, 'person');
             $this->mailboxCapacity();
             $quota = $this->limits()['max_mailbox_bytes'];
             $this->validateQuota($quota);
@@ -52,7 +52,7 @@ class AdminMailboxes
             }
             abort_unless($member->active, 422, 'Choose an active member for the new mailbox.');
             abort_if($own && $member->mailboxes()->exists(), 422, 'You already belong to a mailbox.');
-            $email = $this->availableAddress($data['address'], $data['domain'] ?? null, $own ? $actor->email : null);
+            $email = $this->availableAddress($data['address'], $data['domain'] ?? null, 'mailbox', $own ? $actor->email : null);
             $this->mailboxCapacity();
             $this->validateQuota($data['quota_bytes']);
             $box = Mailbox::create(['name' => $data['name'], 'email' => $email, 'quota_bytes' => $data['quota_bytes']]);
@@ -172,7 +172,8 @@ class AdminMailboxes
         return strtolower($actor->email) === strtolower($localPart.'@'.($domain ?? $this->domains->primary()));
     }
 
-    private function availableAddress(string $localPart, ?string $domain = null, ?string $ownLogin = null): string
+    /** @param 'person'|'mailbox'|'alias' $purpose */
+    private function availableAddress(string $localPart, ?string $domain = null, string $purpose = 'alias', ?string $ownLogin = null): string
     {
         $domain = strtolower(trim($domain ?? $this->domains->primary()));
         abort_if($this->domains->all() === [], 503, 'Configure the WebMail receiving domain before adding addresses.');
@@ -181,11 +182,25 @@ class AdminMailboxes
         $email = $localPart.'@'.$domain;
         abort_if(strlen($email) > 254, 422, 'That address is too long.');
         abort_if(Address::count() >= $this->limits()['max_addresses'], 422, 'This pilot supports at most 100 receiving addresses, including disabled addresses.');
-        abort_if(Address::where('email', $email)->exists() || Mailbox::where('email', $email)->exists()
-            || User::where('email', $email)->when($ownLogin !== null, fn ($query) => $query->where('email', '!=', $ownLogin))->exists(),
-            422, 'That address is already in use.');
+        $this->ensureUnused($email, $ownLogin, $purpose);
 
         return $email;
+    }
+
+    /** @param 'person'|'mailbox'|'alias' $purpose */
+    private function ensureUnused(string $email, ?string $ownLogin, string $purpose): void
+    {
+        $mailboxId = Address::where('email', $email)->value('mailbox_id') ?? Mailbox::where('email', $email)->value('id');
+        if ($mailboxId !== null) {
+            $name = (string) Mailbox::whereKey($mailboxId)->value('name');
+            abort(422, match ($purpose) {
+                'person' => "$email belongs to the $name mailbox. Create this person with their own address, then turn on Read mail and Send mail for them in $name.",
+                'mailbox' => "$email already belongs to the $name mailbox. To share it, turn on Read mail and Send mail for this person in $name instead.",
+                'alias' => "$email already belongs to the $name mailbox.",
+            });
+        }
+        abort_if(User::where('email', $email)->when($ownLogin !== null, fn ($query) => $query->where('email', '!=', $ownLogin))->exists(),
+            422, "$email is already another person’s sign-in address.");
     }
 
     private function validateQuota(int $bytes, ?Mailbox $box = null): void
