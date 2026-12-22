@@ -4,7 +4,9 @@ namespace App\Providers\Mail;
 
 use App\Services\ConnectionConfiguration;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class ResendProvider implements OutboundMailProvider, UsageProvider
 {
@@ -25,10 +27,23 @@ class ResendProvider implements OutboundMailProvider, UsageProvider
             $uncertain = $response->serverError() || $response->successful() || $response->status() === 409;
 
             return ['status' => $uncertain ? 'uncertain' : 'failed', 'id' => null,
-                'error' => $uncertain ? 'Provider result is uncertain. Reconcile before another send.' : 'Provider rejected the request (HTTP '.$response->status().'). Draft retained.'];
+                'error' => $uncertain ? 'Provider result is uncertain. Reconcile before another send.' : $this->rejection($response)];
         } catch (ConnectionException) {
             return ['status' => 'uncertain', 'id' => null, 'error' => 'Provider connection timed out. Delivery may have occurred; do not resend.'];
         }
+    }
+
+    private function rejection(Response $response): string
+    {
+        $clean = fn (mixed $value, int $limit) => is_string($value)
+            ? Str::limit(trim((string) preg_replace(['/\bre_[A-Za-z0-9_]+/', '/[\p{C}\s]+/u'], ['[key]', ' '], $value)), $limit, '…')
+            : '';
+        $name = $clean($response->json('name'), 40);
+        $message = $clean($response->json('message'), 150);
+        $detail = $name !== '' ? ' '.$name : '';
+        $reason = $message !== '' ? ': '.rtrim($message, '.').'.' : '.';
+
+        return 'Provider rejected the request (HTTP '.$response->status().$detail.')'.$reason.' Draft retained.';
     }
 
     /**  @return array<array-key, mixed> */
