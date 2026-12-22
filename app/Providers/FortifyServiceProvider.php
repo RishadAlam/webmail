@@ -117,6 +117,8 @@ class FortifyServiceProvider extends ServiceProvider
         });
         /* @end-chisel-2fa */
 
+        RateLimiter::for('confirm-password', fn (Request $request) => Limit::perMinute(6)->by('confirm-password|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('password-recovery', fn (Request $request) => [
             Limit::perMinutes(15, 3)->by('recover|'.Str::lower((string) $request->input('email')).'|'.$request->ip()),
             Limit::perHour(10)->by('recover|'.$request->ip()),

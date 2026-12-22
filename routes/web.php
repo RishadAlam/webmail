@@ -29,7 +29,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/mail/{mailbox?}', [MailController::class, 'index'])->name('mail');
     Route::get('/mail/{mailbox}/thread/{thread}', [MailController::class, 'index'])->name('mail.thread');
     Route::get('/messages/{message}/html', [MailController::class, 'html']);
-    Route::get('/messages/{message}/sender-photo', [SenderPhotoController::class, 'show'])->middleware('throttle:240,1');
+    Route::get('/messages/{message}/sender-photo', [SenderPhotoController::class, 'show'])->middleware('throttle:240,1,sender-photo');
     Route::get('/messages/{message}/original', [MailController::class, 'original'])->middleware('throttle:10,1,mail-export');
     Route::post('/mail/{mailbox}/actions', [MailController::class, 'mutate'])->middleware('throttle:60,1,mail-actions');
     Route::delete('/mail/{mailbox}/trash', [TrashController::class, 'destroy'])->middleware('throttle:10,1,mail-purge');
