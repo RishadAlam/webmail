@@ -24,6 +24,20 @@ class PasswordConfirmationTest extends TestCase
         );
     }
 
+    public function test_other_throttled_requests_do_not_use_up_password_confirmation_attempts()
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        foreach (range(1, 8) as $ignored) {
+            $this->get('/messages/999999/sender-photo')->assertNotFound();
+        }
+
+        foreach (range(1, 6) as $ignored) {
+            $this->post(route('password.confirm.store'), ['password' => 'password'])->assertRedirect();
+        }
+        $this->post(route('password.confirm.store'), ['password' => 'password'])->assertTooManyRequests();
+    }
+
     public function test_password_confirmation_requires_authentication()
     {
         $response = $this->get(route('password.confirm'));
