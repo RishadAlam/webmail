@@ -36,7 +36,7 @@ class ResendProvider implements OutboundMailProvider, UsageProvider
     private function rejection(Response $response): string
     {
         $clean = fn (mixed $value, int $limit) => is_string($value)
-            ? Str::limit(trim((string) preg_replace(['/\bre_[A-Za-z0-9_]+/', '/[\p{C}\s]+/u'], ['[key]', ' '], $value)), $limit, '…')
+            ? Str::limit(trim((string) preg_replace(['/\bre_[A-Za-z0-9_]+/', '/[^\s@<>()`"\']+@[^\s@<>()`"\']+/u', '/[\p{C}\s]+/u'], ['[key]', '[address]', ' '], $value)), $limit, '…')
             : '';
         $name = $clean($response->json('name'), 40);
         $message = $clean($response->json('message'), 150);

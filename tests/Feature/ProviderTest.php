@@ -54,10 +54,11 @@ class ProviderTest extends TestCase
     {
         config(['webmail.resend_key' => 'test-only', 'webmail.sending_enabled' => true]);
         Http::fake(['api.resend.com/emails' => Http::response(['statusCode' => 403, 'name' => 'validation_error',
-            'message' => "The example.org domain is not verified.\nKey re_FictionalKey_123 cannot send. ".str_repeat('x', 400)], 403)]);
+            'message' => "The example.org domain is not verified.\nKey re_FictionalKey_123 cannot send to `a@example.net` or <b.c+d@example.net>. ".str_repeat('x', 400)], 403)]);
         $result = app(ResendProvider::class)->send(['from' => 'mira@example.org', 'to' => ['a@example.net'], 'text' => 'Hello', 'subject' => 'Fiction'], 'webmail/two');
         $this->assertSame('failed', $result['status']);
-        $this->assertStringStartsWith('Provider rejected the request (HTTP 403 validation_error): The example.org domain is not verified. Key [key] cannot send.', $result['error']);
+        $this->assertStringStartsWith('Provider rejected the request (HTTP 403 validation_error): The example.org domain is not verified. Key [key] cannot send to `[address]` or <[address]>.', $result['error']);
+        $this->assertStringNotContainsString('@', $result['error']);
         $this->assertStringEndsWith('Draft retained.', $result['error']);
         $this->assertStringNotContainsString('re_Fictional', $result['error']);
         $this->assertStringNotContainsString("\n", $result['error']);
