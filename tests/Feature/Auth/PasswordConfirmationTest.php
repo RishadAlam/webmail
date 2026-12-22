@@ -36,6 +36,8 @@ class PasswordConfirmationTest extends TestCase
             $this->post(route('password.confirm.store'), ['password' => 'password'])->assertRedirect();
         }
         $this->post(route('password.confirm.store'), ['password' => 'password'])->assertTooManyRequests();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])
+            ->post(route('password.confirm.store'), ['password' => 'password'])->assertTooManyRequests();
     }
 
     public function test_password_confirmation_requires_authentication()
